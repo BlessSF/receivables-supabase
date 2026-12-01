@@ -3,7 +3,7 @@ import { api } from '../api';
 import { useAuth } from '../AuthContext';
 import LongDateInput from '../LongDateInput';
 import { HEX, DEFAULT_SIDEBAR, DEFAULT_ACCENT, themeProps } from '../theme';
-import { coveredPeriodForBilling, DEFAULT_COVERED_RULES, formatLongDate } from '../utils';
+import { coveredPeriodForBilling, DEFAULT_COVERED_RULES, formatLongDate, REPORT_LINE_LEVELS, DEFAULT_REPORT_LINE_LEVEL, reportLineVars } from '../utils';
 
 const I = {
   palette: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 3a9 9 0 100 18c1.1 0 1.8-.8 1.8-1.7 0-.5-.2-.8-.5-1.2-.3-.4-.5-.7-.5-1.2 0-.9.8-1.6 1.7-1.6H17a4 4 0 004-4c0-4.4-4-8.3-9-8.3z" /><circle cx="7.5" cy="11" r="1" /><circle cx="10" cy="7.2" r="1" /><circle cx="14.5" cy="7.2" r="1" /></svg>,
@@ -409,6 +409,7 @@ export default function Settings() {
   const [termsBusy, setTermsBusy] = useState(false);
   const [followBilling, setFollowBilling] = useState(false);
   const [followBusy, setFollowBusy] = useState(false);
+  const [lineLevel, setLineLevel] = useState(DEFAULT_REPORT_LINE_LEVEL);
   const [autoPeriod, setAutoPeriod] = useState(true);
   const [periodBusy, setPeriodBusy] = useState(false);
   const [rules, setRules] = useState(DEFAULT_COVERED_RULES);
@@ -423,6 +424,7 @@ export default function Settings() {
         setGraceDays(String(r.data.aging_grace_days > 0 ? r.data.aging_grace_days : 30));
         setTerms(String(r.data.payment_terms_months ?? 2));
         setFollowBilling(r.data.report_follow_billing_date === true);
+        setLineLevel(Number(r.data.report_line_level) || DEFAULT_REPORT_LINE_LEVEL);
         setAutoPeriod(r.data.auto_covered_period_enabled !== false);
         if (r.data.covered_period_rules) setRules(r.data.covered_period_rules);
         setLoaded(true);
@@ -454,6 +456,19 @@ export default function Settings() {
       setFlash({ type: 'error', msg: ex.message });
     }
     setTermsBusy(false);
+  }
+
+  async function saveLineLevel(next) {
+    const prev = lineLevel;
+    setLineLevel(next);
+    setFlash(null);
+    try {
+      const r = await api.saveReportLineLevel(next);
+      setFlash({ type: 'success', msg: r.message });
+    } catch (ex) {
+      setLineLevel(prev);
+      setFlash({ type: 'error', msg: ex.message });
+    }
   }
 
   async function saveFollowBilling(next) {
@@ -643,6 +658,31 @@ export default function Settings() {
           <div className="st-example">
             <strong>Example</strong>
             Billing Date Dec 31, 2026 → due in December 2026 (past due from January). Billing Date Jan 15, 2027 → due in January 2027. An entry with its own Due Date keeps that date.
+          </div>
+        </section>
+      )}
+
+      {tab === 'aging' && (
+        <section className="st-card">
+          <CardHead icon={I.cal} title="Reports by Month: line darkness" tone="teal">
+            How dark the table lines are on the Reports by Month page (and its print). Pick a level and look at the preview.
+          </CardHead>
+          <div className="month-chips" role="group" aria-label="Line darkness">
+            {Object.entries(REPORT_LINE_LEVELS).map(([lv, o]) => (
+              <button key={lv} type="button" className={Number(lv) === lineLevel ? 'on' : ''} onClick={() => saveLineLevel(Number(lv))}>{lv} · {o.name}</button>
+            ))}
+          </div>
+          <div style={{ overflowX: 'auto', marginTop: 12 }}>
+            <table style={{ ...reportLineVars(lineLevel), borderCollapse: 'separate', borderSpacing: 0, fontSize: 13, width: '100%', maxWidth: 520 }}>
+              <thead>
+                <tr>{['SOA NUMBER', 'COVERED PERIOD', 'BALANCE'].map((h) => <th key={h} style={{ padding: '6px 10px', fontSize: 11, borderRight: '1px solid var(--line)', borderBottom: '1px solid var(--line-strong)', borderTop: '1px solid var(--line-strong)', background: '#f5f8f8' }}>{h}</th>)}</tr>
+              </thead>
+              <tbody>
+                {[['AMPHIL-000003', 'Sept 16 to Sept 30', '950.00'], ['AMAPHIL-000004', 'Oct 1 to Oct 15', '2,460.00']].map((r) => (
+                  <tr key={r[0]}>{r.map((c, i) => <td key={i} style={{ padding: '6px 10px', textAlign: i === 2 ? 'right' : 'center', borderRight: '1px solid var(--line)', borderBottom: '1px solid var(--line)' }}>{c}</td>)}</tr>
+                ))}
+              </tbody>
+            </table>
           </div>
         </section>
       )}

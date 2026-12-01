@@ -13,7 +13,7 @@ import { all } from './db.js';
 import { jsonExit } from './http.js';
 import { toFloat, toInt } from './php.js';
 import { parseDate, monthKey, currentMonthKey, addMonthsKey, monthLabel, monthName, coveredLabel, billingMonthKey } from './dates.js';
-import { branchWhere, paymentTermsMonths, reportFollowBillingDate } from './lib.js';
+import { branchWhere, paymentTermsMonths, reportFollowBillingDate, reportLineLevel } from './lib.js';
 
 export const DEFAULT_TERMS_MONTHS = 3; // used by the Dashboard / Summary due figures (unchanged)
 export const REPORT_DEFAULT_TERMS = 2; // the Reports by Month page and its Excel start on 2 months
@@ -118,7 +118,7 @@ export async function buildMonthlyReport(auth, query) {
 
   return {
     all_year: allYear, titles, block_defs: blockDefs,
-    month, next_month: next, terms, default_terms: defaultTerms, follow_billing_date: followBilling,
+    month, next_month: next, terms, default_terms: defaultTerms, follow_billing_date: followBilling, line_level: await reportLineLevel(),
     month_name: monthName(month), month_label: monthLabel(month),
     next_name: monthName(next), next_label: monthLabel(next),
     companies: [...companies.values()],

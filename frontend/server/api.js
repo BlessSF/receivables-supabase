@@ -20,7 +20,7 @@ import { buildMonthlyReport } from './monthly.js';
 import { parseSoa, matchHmo } from './soa.js';
 import {
   daysOverdue, agingBucket, agingRangeFromRequest, agingInRange, makeImplicitDue, dueOf,
-  agingGraceDays, agingGraceEnabled, paymentTermsMonths, reportFollowBillingDate, autoCoveredPeriodEnabled, coveredPeriodRules, agingGraceSavedDays, taxWithheldPercent, getSetting, setSetting, soaNumberConflicts, soaNumberHolder, recordSoaNumberUsed, releaseSoaForEntry,
+  agingGraceDays, agingGraceEnabled, paymentTermsMonths, reportFollowBillingDate, reportLineLevel, autoCoveredPeriodEnabled, coveredPeriodRules, agingGraceSavedDays, taxWithheldPercent, getSetting, setSetting, soaNumberConflicts, soaNumberHolder, recordSoaNumberUsed, releaseSoaForEntry,
   nextSoaNumber, branchWhere, branchWhereStandalone, canAccessCompany, syncLedgerCompanyNames,
 } from './lib.js';
 
@@ -2020,6 +2020,7 @@ const actions = {
       aging_grace_days: await agingGraceSavedDays(),
       payment_terms_months: await paymentTermsMonths(),
       report_follow_billing_date: await reportFollowBillingDate(),
+      report_line_level: await reportLineLevel(),
       tax_withheld_percent: await taxWithheldPercent(),
       auto_covered_period_enabled: await autoCoveredPeriodEnabled(),
       covered_period_rules: await coveredPeriodRules(),
@@ -2035,6 +2036,14 @@ const actions = {
     return { ok: true, payment_terms_months: n, message: n === 0
       ? 'Payment terms: due in the billing month. Past due now follows this.'
       : `Payment terms: ${n} month${n === 1 ? '' : 's'} after the billing month. Past due now follows this.` };
+  },
+
+  async save_report_line_level(input, auth) {
+    if (!auth.isAdmin()) jsonExit({ ok: false, error: 'Only an admin can change settings.' }, 403);
+    const level = parseInt(input.report_line_level, 10);
+    if (!(level >= 1 && level <= 5)) jsonExit({ ok: false, error: 'Line darkness must be 1 to 5.' }, 422);
+    await setSetting('report_line_level', String(level));
+    return { ok: true, message: 'Reports by Month line darkness saved.' };
   },
 
   async save_report_follow_billing_date(input, auth) {

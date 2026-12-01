@@ -2,7 +2,7 @@ import { Fragment, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../api';
 import { useAuth } from '../AuthContext';
-import { MONTHS, money, peso, isExecutive } from '../utils';
+import { MONTHS, money, peso, isExecutive, reportLineVars } from '../utils';
 
 // Same layout as the monthly Excel sheet:
 //   Company | OVERDUE | DUE FOR <month> | DUE FOR <next month>
@@ -242,7 +242,7 @@ export default function MonthlyReport() {
 
       <div className="panel report-panel">
         <div className="report-scroll table-wrap">
-          {blocks.length === 0 ? <div className="empty-state">Pick at least one month above to show.</div> : <table className={`report-table${data.all_year ? ' report-wide' : ''}`}>
+          {blocks.length === 0 ? <div className="empty-state">Pick at least one month above to show.</div> : <table className={`report-table${data.all_year ? ' report-wide' : ''}`} style={reportLineVars(data.line_level)}>
             <colgroup>
               <col className="rep-col-company" />
               {cols.map((b, i) => (

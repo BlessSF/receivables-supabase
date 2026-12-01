@@ -80,6 +80,12 @@ export async function reportFollowBillingDate() {
   return (await getSetting('report_follow_billing_date', '0')) === '1';
 }
 
+/** Settings -> Reports by Month: grid-line darkness, 1 (light) to 5 (darkest). Default 3. */
+export async function reportLineLevel() {
+  const n = parseInt(await getSetting('report_line_level', '3'), 10);
+  return n >= 1 && n <= 5 ? n : 3;
+}
+
 /** The covered-period rules saved in Settings (falls back to the default semi-monthly rules). */
 export async function coveredPeriodRules() {
   const raw = await getSetting('covered_period_rules', null);

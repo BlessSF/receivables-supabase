@@ -136,6 +136,20 @@ export function isStaff(user) {
 // Dates are stored as "YYYY-MM-DD" text. In the Ledger they are shown (and can be
 // typed) as "January 16, 2026". A Period Date is the 1st of a month: "2026-06-01" = June 2026.
 
+// Reports by Month grid-line darkness (Settings -> Reports by Month). level -> [normal line, strong line]
+export const REPORT_LINE_LEVELS = {
+  1: { name: 'Light', line: '#e4e8eb', strong: '#cdd5db' },
+  2: { name: 'Medium', line: '#c5ced6', strong: '#9fabb5' },
+  3: { name: 'Dark', line: '#aeb9c3', strong: '#7f8c98' },
+  4: { name: 'Darker', line: '#97a4b0', strong: '#66737f' },
+  5: { name: 'Darkest', line: '#7d8a96', strong: '#4d5964' },
+};
+export const DEFAULT_REPORT_LINE_LEVEL = 3;
+export function reportLineVars(level) {
+  const l = REPORT_LINE_LEVELS[level] || REPORT_LINE_LEVELS[DEFAULT_REPORT_LINE_LEVEL];
+  return { '--line': l.line, '--line-strong': l.strong };
+}
+
 export const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June',
   'July', 'August', 'September', 'October', 'November', 'December'];
 
