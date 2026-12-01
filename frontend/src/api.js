@@ -100,6 +100,7 @@ export const api = {
   saveBranchSites: (sites) => call('save_branch_sites', { method: 'POST', body: { sites } }),
   saveCoveredPeriodSetting: (enabled) => call('save_covered_period_setting', { method: 'POST', body: { auto_covered_period: enabled } }),
   saveCoveredPeriodRules: (rules) => call('save_covered_period_rules', { method: 'POST', body: { rules } }),
+  saveReportFollowBillingDate: (enabled) => call('save_report_follow_billing_date', { method: 'POST', body: { report_follow_billing_date: enabled } }),
   savePaymentTerms: (months) => call('save_payment_terms', { method: 'POST', body: { months } }),
   saveAgingSetting: (enabled, days) => call('save_aging_setting', { method: 'POST', body: { aging_grace_enabled: enabled, aging_grace_days: days } }),
   saveTaxSetting: (percent, companyId, recalc) =>

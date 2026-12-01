@@ -13,7 +13,7 @@ import { all } from './db.js';
 import { jsonExit } from './http.js';
 import { toFloat, toInt } from './php.js';
 import { parseDate, monthKey, currentMonthKey, addMonthsKey, monthLabel, monthName, coveredLabel, billingMonthKey } from './dates.js';
-import { branchWhere, paymentTermsMonths } from './lib.js';
+import { branchWhere, paymentTermsMonths, reportFollowBillingDate } from './lib.js';
 
 export const DEFAULT_TERMS_MONTHS = 3; // used by the Dashboard / Summary due figures (unchanged)
 export const REPORT_DEFAULT_TERMS = 2; // the Reports by Month page and its Excel start on 2 months
@@ -32,6 +32,7 @@ export function readMonthlyParams(query, defaultTerms = REPORT_DEFAULT_TERMS) {
 
 export async function buildMonthlyReport(auth, query) {
   const defaultTerms = await paymentTermsMonths(); // Settings -> Payment terms
+  const followBilling = await reportFollowBillingDate(); // Settings switch: due in the billing month (no terms added)
   const { month, terms, allYear } = readMonthlyParams(query, defaultTerms);
   const next = allYear ? `${allYear + 1}-01` : addMonthsKey(month, 1); // All months: "next" = everything after that year
   const [bw, bp] = branchWhere(auth, 'c');
@@ -77,7 +78,9 @@ export async function buildMonthlyReport(auth, query) {
     const billKey = billingMonthKey(r);
     const explicitDue = r.due_date ? parseDate(r.due_date) : null;
     let dueKey = null;
+    let byBilling = false;
     if (explicitDue !== null) dueKey = monthKey(r.due_date);
+    else if (followBilling && r.billing_date && parseDate(r.billing_date) !== null) { dueKey = monthKey(r.billing_date); byBilling = true; } // Dec 31 billing -> due in December
     else if (billKey) dueKey = addMonthsKey(billKey, terms);
 
     if (!dueKey) { noPeriod.count++; noPeriod.total += balance; continue; }
@@ -102,7 +105,7 @@ export async function buildMonthlyReport(auth, query) {
       // why this entry still has a balance (shown when the company's total is clicked)
       amount: toFloat(r.amount), tax: toFloat(r.tax_withheld), surcharge: toFloat(r.surcharge), rebate: toFloat(r.rebate),
       receivable: toFloat(r.receivable_amount), paid: toFloat(r.paid_amount),
-      due: monthLabel(dueKey), due_basis: explicitDue !== null ? 'its Due Date' : `Billing Date (${monthLabel(billKey)}) + ${terms} month${terms === 1 ? '' : 's'}`,
+      due: monthLabel(dueKey), due_basis: explicitDue !== null ? 'its Due Date' : byBilling ? `its Billing Date (${monthLabel(dueKey)})` : `Billing Date (${monthLabel(billKey)}) + ${terms} month${terms === 1 ? '' : 's'}`,
     });
     totals[block] += balance;
   }
@@ -115,7 +118,7 @@ export async function buildMonthlyReport(auth, query) {
 
   return {
     all_year: allYear, titles, block_defs: blockDefs,
-    month, next_month: next, terms, default_terms: defaultTerms,
+    month, next_month: next, terms, default_terms: defaultTerms, follow_billing_date: followBilling,
     month_name: monthName(month), month_label: monthLabel(month),
     next_name: monthName(next), next_label: monthLabel(next),
     companies: [...companies.values()],

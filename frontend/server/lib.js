@@ -72,6 +72,14 @@ export async function autoCoveredPeriodEnabled() {
   return (await getSetting('auto_covered_period', '1')) === '1';
 }
 
+/**
+ * Settings -> Payment terms: when ON, Reports by Month follows the BILLING DATE. An entry is due in its billing month
+ * (no payment terms added); a billing month before the chosen month is past due. Default OFF (terms from the covered period).
+ */
+export async function reportFollowBillingDate() {
+  return (await getSetting('report_follow_billing_date', '0')) === '1';
+}
+
 /** The covered-period rules saved in Settings (falls back to the default semi-monthly rules). */
 export async function coveredPeriodRules() {
   const raw = await getSetting('covered_period_rules', null);

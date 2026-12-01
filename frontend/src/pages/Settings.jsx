@@ -407,6 +407,8 @@ export default function Settings() {
   const [graceDays, setGraceDays] = useState('30');
   const [terms, setTerms] = useState('2');
   const [termsBusy, setTermsBusy] = useState(false);
+  const [followBilling, setFollowBilling] = useState(false);
+  const [followBusy, setFollowBusy] = useState(false);
   const [autoPeriod, setAutoPeriod] = useState(true);
   const [periodBusy, setPeriodBusy] = useState(false);
   const [rules, setRules] = useState(DEFAULT_COVERED_RULES);
@@ -420,6 +422,7 @@ export default function Settings() {
         setGraceOn(!!r.data.aging_grace_enabled);
         setGraceDays(String(r.data.aging_grace_days > 0 ? r.data.aging_grace_days : 30));
         setTerms(String(r.data.payment_terms_months ?? 2));
+        setFollowBilling(r.data.report_follow_billing_date === true);
         setAutoPeriod(r.data.auto_covered_period_enabled !== false);
         if (r.data.covered_period_rules) setRules(r.data.covered_period_rules);
         setLoaded(true);
@@ -451,6 +454,20 @@ export default function Settings() {
       setFlash({ type: 'error', msg: ex.message });
     }
     setTermsBusy(false);
+  }
+
+  async function saveFollowBilling(next) {
+    setFollowBilling(next);
+    setFollowBusy(true);
+    setFlash(null);
+    try {
+      const r = await api.saveReportFollowBillingDate(next);
+      setFlash({ type: 'success', msg: r.message });
+    } catch (ex) {
+      setFollowBilling(!next);
+      setFlash({ type: 'error', msg: ex.message });
+    }
+    setFollowBusy(false);
   }
 
   async function savePeriod(next) {
@@ -609,6 +626,24 @@ export default function Settings() {
             </div>
             <div className="st-actions"><button className="btn st-save" type="submit" disabled={termsBusy}>{termsBusy ? 'Saving…' : 'Save payment terms'}</button></div>
           </form>
+        </section>
+      )}
+
+      {tab === 'aging' && (
+        <section className="st-card">
+          <CardHead icon={I.cal} title="Reports by Month: follow the billing date" tone="teal">
+            When ON, the Reports by Month page uses each entry&apos;s real Billing Date instead of the covered period + payment terms. This switch only affects Reports by Month.
+          </CardHead>
+          <div className="st-row">
+            <Switch checked={followBilling} disabled={followBusy} onChange={saveFollowBilling}
+              label="Follow the billing date in Reports by Month"
+              hint={followBilling ? 'On: due in the billing month. A billing month that has already passed is Past Due. Payment terms are not added.' : 'Off: due = covered period month + payment terms.'} />
+            <span className={`st-pill ${followBilling ? 'on' : 'off'}`}>{followBilling ? 'On' : 'Off'}</span>
+          </div>
+          <div className="st-example">
+            <strong>Example</strong>
+            Billing Date Dec 31, 2026 → due in December 2026 (past due from January). Billing Date Jan 15, 2027 → due in January 2027. An entry with its own Due Date keeps that date.
+          </div>
         </section>
       )}
 

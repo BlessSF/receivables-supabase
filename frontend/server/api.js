@@ -20,7 +20,7 @@ import { buildMonthlyReport } from './monthly.js';
 import { parseSoa, matchHmo } from './soa.js';
 import {
   daysOverdue, agingBucket, agingRangeFromRequest, agingInRange, makeImplicitDue, dueOf,
-  agingGraceDays, agingGraceEnabled, paymentTermsMonths, autoCoveredPeriodEnabled, coveredPeriodRules, agingGraceSavedDays, taxWithheldPercent, getSetting, setSetting, soaNumberConflicts, soaNumberHolder, recordSoaNumberUsed, releaseSoaForEntry,
+  agingGraceDays, agingGraceEnabled, paymentTermsMonths, reportFollowBillingDate, autoCoveredPeriodEnabled, coveredPeriodRules, agingGraceSavedDays, taxWithheldPercent, getSetting, setSetting, soaNumberConflicts, soaNumberHolder, recordSoaNumberUsed, releaseSoaForEntry,
   nextSoaNumber, branchWhere, branchWhereStandalone, canAccessCompany, syncLedgerCompanyNames,
 } from './lib.js';
 
@@ -2019,6 +2019,7 @@ const actions = {
       aging_grace_enabled: await agingGraceEnabled(),
       aging_grace_days: await agingGraceSavedDays(),
       payment_terms_months: await paymentTermsMonths(),
+      report_follow_billing_date: await reportFollowBillingDate(),
       tax_withheld_percent: await taxWithheldPercent(),
       auto_covered_period_enabled: await autoCoveredPeriodEnabled(),
       covered_period_rules: await coveredPeriodRules(),
@@ -2034,6 +2035,18 @@ const actions = {
     return { ok: true, payment_terms_months: n, message: n === 0
       ? 'Payment terms: due in the billing month. Past due now follows this.'
       : `Payment terms: ${n} month${n === 1 ? '' : 's'} after the billing month. Past due now follows this.` };
+  },
+
+  async save_report_follow_billing_date(input, auth) {
+    if (!auth.isAdmin()) jsonExit({ ok: false, error: 'Only an admin can change settings.' }, 403);
+    const enabled = truthy(input.report_follow_billing_date);
+    await setSetting('report_follow_billing_date', enabled ? '1' : '0');
+    return {
+      ok: true,
+      message: enabled
+        ? 'Reports by Month now follows the Billing Date: due in the billing month, past due once that month has passed.'
+        : 'Reports by Month now uses the covered period + payment terms.',
+    };
   },
 
   async save_aging_setting(input, auth) {
