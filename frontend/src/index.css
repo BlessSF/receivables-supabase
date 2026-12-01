@@ -973,7 +973,10 @@ button { font-family: inherit; }
 .report-scroll { overflow-x: auto; }
 .report-table { width: 100%; min-width: 1120px; border-collapse: separate; border-spacing: 0; font-size: 13px; font-variant-numeric: tabular-nums; }
 /* Slightly darker grid lines for Reports by Month only (the rest of the app keeps the global --line colours). */
-.report-table { --line: #aeb9c3; --line-strong: #7f8c98; } /* fallback = level 3; the real value comes from Settings */
+.report-table { --line: #aeb9c3; --line-strong: #7f8c98; --rep-sep: #3f4b57; } /* fallback = level 3; the real values come from Settings */
+/* Thick dark line that separates the three blocks (Past Due | Due for <month> | Due for <next month>) */
+.report-table .rep-bstart { border-left: 3px solid var(--rep-sep); }
+.report-table .rep-company, .report-table .rep-company-head { border-right: 3px solid var(--rep-sep); }
 .report-table th, .report-table td { padding: 6px 10px; border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); vertical-align: middle; }
 .report-table .rep-col-company { width: 17%; }
 .report-table .rep-col-soa { width: 8.5%; }

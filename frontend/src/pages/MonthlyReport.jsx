@@ -15,10 +15,10 @@ function currentMonth() {
 }
 
 function Block({ item, readOnly, companyId }) {
-  if (!item) return (<><td /><td /><td /></>);
+  if (!item) return (<><td className="rep-bstart" /><td /><td /></>);
   return (
     <>
-      <td className="rep-center">
+      <td className="rep-center rep-bstart">
         {item.soa_number
           ? (readOnly
             ? item.soa_number
@@ -259,14 +259,14 @@ export default function MonthlyReport() {
                   <Fragment key={b.key}>
                     {b.isTotal
                       ? <th rowSpan={2} className="rep-band rep-total-col rep-total-head">TOTAL REMAINING BALANCE</th>
-                      : <th colSpan={3} className={`rep-band ${b.cls}`}>{b.title}</th>}
+                      : <th colSpan={3} className={`rep-band rep-bstart ${b.cls}`}>{b.title}</th>}
                     {i < cols.length - 1 && <th rowSpan={2} className="rep-gap" />}
                   </Fragment>
                 ))}
               </tr>
               <tr className="rep-sub">
                 {blocks.map((b) => (
-                  <Fragment key={b.key}><th>SOA NUMBER</th><th>COVERED PERIOD</th><th className="text-right">REMAINING BALANCE</th></Fragment>
+                  <Fragment key={b.key}><th className="rep-bstart">SOA NUMBER</th><th>COVERED PERIOD</th><th className="text-right">REMAINING BALANCE</th></Fragment>
                 ))}
               </tr>
             </thead>
