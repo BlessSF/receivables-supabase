@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { MONTHS, formatLongDate, parseLooseDate, periodParts, periodValue, defaultPeriodYear, coveredLabel } from './utils';
+import { MONTHS, formatLongDate, parseLooseDate, periodParts, periodValue, defaultPeriodYear, coveredLabelYear } from './utils';
+import PeriodText from './PeriodText';
 
 // Cells for the Ledger grid, plus the keyboard helpers every cell shares.
 export const GRID_ID = 'ledger-grid';
@@ -314,7 +315,7 @@ export function CoveredCell({ from, to, periodDate, onSave, row, col }) {
   const inputRef = useRef(null);
   const popRef = useRef(null);
   const skipFocus = useRef(false);
-  const label = coveredLabel(from, to, periodDate);
+  const label = coveredLabelYear(from, to, periodDate);
 
   useEffect(() => { if (!open) { setF(from || ''); setT(to || ''); } }, [from, to, open]);
 
@@ -381,7 +382,7 @@ export function CoveredCell({ from, to, periodDate, onSave, row, col }) {
   }
 
   return (
-    <div className={`editable-cell covered-cell ${state}`} data-r={row} data-c={col}>
+    <div className={`editable-cell covered-cell${label ? ' has-fmt' : ''} ${state}`} data-r={row} data-c={col}>
       <input
         ref={inputRef}
         readOnly
@@ -392,6 +393,7 @@ export function CoveredCell({ from, to, periodDate, onSave, row, col }) {
         onClick={() => { if (!open) openPop(); }}
         onKeyDown={onKeyDown}
       />
+      {label && <span className="covered-fmt" aria-hidden="true"><span><PeriodText text={label} /></span></span>}
       {open && pos && createPortal(
         <div ref={popRef} className="covered-pop" style={{ left: pos.left, top: pos.top, width: pos.width }}
           onKeyDown={(e) => { if (e.key === 'Escape') { setOpen(false); if (inputRef.current) { skipFocus.current = true; inputRef.current.focus(); } } if (e.key === 'Enter') { e.preventDefault(); apply(); } }}>

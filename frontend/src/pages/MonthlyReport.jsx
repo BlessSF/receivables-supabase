@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { api } from '../api';
 import { useAuth } from '../AuthContext';
 import { MONTHS, money, peso, isExecutive, reportLineVars } from '../utils';
+import PeriodText from '../PeriodText';
 
 // Same layout as the monthly Excel sheet:
 //   Company | OVERDUE | DUE FOR <month> | DUE FOR <next month>
@@ -25,7 +26,7 @@ function Block({ item, readOnly, companyId }) {
             : <Link className="rep-link" to={`/ledger?company_id=${companyId}&entry=${item.id}`} title="Open this entry in the Ledger">{item.soa_number}</Link>)
           : <span className="zero">—</span>}
       </td>
-      <td className="rep-center">{item.period || <span className="zero">—</span>}</td>
+      <td className="rep-center">{item.period ? <PeriodText text={item.period} /> : <span className="zero">—</span>}</td>
       <td className="text-right num">{money(item.balance)}</td>
     </>
   );

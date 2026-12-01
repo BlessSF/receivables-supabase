@@ -222,6 +222,16 @@ export function coveredLabel(from, to, periodDate) {
   return `${f(a)} to ${f(b)}`;
 }
 
+/** Covered period WITH the year, for the Ledger and Reports by Month: "Nov 1 to Nov 15 2026" (each date gets its own year when the years differ). */
+export function coveredLabelYear(from, to, periodDate) {
+  const p = (v) => { const m = String(v ?? '').match(/^(\d{4})-(\d{2})-(\d{2})/); return m ? { y: +m[1], m: +m[2], d: +m[3] } : null; };
+  const a = p(from), b = p(to);
+  if (!a || !b) return periodLabel(periodDate);
+  const f = (x, withYear) => `${SHORT_MONTHS[x.m - 1]} ${x.d}${withYear ? ` ${x.y}` : ''}`;
+  const diff = a.y !== b.y;
+  return diff ? `${f(a, true)} to ${f(b, true)}` : `${f(a, false)} to ${f(b, false)} ${b.y}`;
+}
+
 export function periodValue(y, m) {
   return `${y}-${pad2(m)}-01`;
 }

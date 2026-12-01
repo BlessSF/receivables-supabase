@@ -12,7 +12,7 @@
 import { all } from './db.js';
 import { jsonExit } from './http.js';
 import { toFloat, toInt } from './php.js';
-import { parseDate, monthKey, currentMonthKey, addMonthsKey, monthLabel, monthName, coveredLabel, billingMonthKey } from './dates.js';
+import { parseDate, monthKey, currentMonthKey, addMonthsKey, monthLabel, monthName, coveredLabelYear, billingMonthKey } from './dates.js';
 import { branchWhere, paymentTermsMonths, reportFollowBillingDate, reportLineLevel } from './lib.js';
 
 export const DEFAULT_TERMS_MONTHS = 3; // used by the Dashboard / Summary due figures (unchanged)
@@ -101,7 +101,7 @@ export async function buildMonthlyReport(auth, query) {
       companies.set(r.company_id, c);
     }
     c[block].push({
-      id: toInt(r.id), soa_number: r.soa_number || '', period: coveredLabel(r), balance,
+      id: toInt(r.id), soa_number: r.soa_number || '', period: coveredLabelYear(r), balance,
       // why this entry still has a balance (shown when the company's total is clicked)
       amount: toFloat(r.amount), tax: toFloat(r.tax_withheld), surcharge: toFloat(r.surcharge), rebate: toFloat(r.rebate),
       receivable: toFloat(r.receivable_amount), paid: toFloat(r.paid_amount),

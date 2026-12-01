@@ -980,7 +980,7 @@ button { font-family: inherit; }
 .report-table th, .report-table td { padding: 6px 10px; border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); vertical-align: middle; }
 .report-table .rep-col-company { width: 17%; }
 .report-table .rep-col-soa { width: 8.5%; }
-.report-table .rep-col-month { width: 9.5%; }
+.report-table .rep-col-month { width: 11.5%; }
 .report-table .rep-col-bal { width: 10.5%; }
 .report-table .rep-col-gap { width: 14px; }
 .report-table.report-wide { width: auto; min-width: 0; }
@@ -992,7 +992,7 @@ button { font-family: inherit; }
 @media print { .report-panel > .hs-bar { display: none; } }
 .report-table.report-wide .rep-col-company { width: 190px; }
 .report-table.report-wide .rep-col-soa { width: 92px; }
-.report-table.report-wide .rep-col-month { width: 132px; }
+.report-table.report-wide .rep-col-month { width: 168px; }
 .report-table.report-wide .rep-col-bal { width: 112px; }
 .report-table thead th { background: var(--panel-tint); font-weight: 700; color: var(--ink); text-align: center; border-bottom: 1px solid var(--line-strong); }
 .report-table .rep-company-head { text-align: left; padding-left: 20px; }
@@ -1037,6 +1037,13 @@ button { font-family: inherit; }
 }
 /* ---- Covered Period cell (ledger) ---- */
 .covered-cell input { cursor: pointer; text-overflow: ellipsis; }
+/* The input holds the text (so click / keyboard still work); this overlay shows the same text with the year in bold. */
+.covered-cell { position: relative; }
+.covered-cell.has-fmt input { color: transparent; }
+.covered-cell .covered-fmt { position: absolute; inset: 0; padding: 5px 7px; display: flex; align-items: center; pointer-events: none; color: var(--ink); white-space: nowrap; }
+.covered-cell .covered-fmt > span { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.covered-cell .covered-fmt strong { font-weight: 800; }
+.report-table .rep-center strong, .ro-cell strong { font-weight: 800; }
 .covered-pop {
   position: fixed; z-index: 1000; background: #fff; border: 1px solid var(--teal); border-radius: var(--radius);
   box-shadow: 0 12px 32px rgba(19, 32, 58, 0.22); padding: 12px; display: flex; flex-direction: column; gap: 10px;

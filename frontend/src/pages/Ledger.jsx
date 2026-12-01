@@ -1,10 +1,11 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useCallback } from 'react';
 import { useSearchParams, Link } from 'react-router-dom';
 import { api } from '../api';
-import { peso, money, AGING_BADGE, fdate, timeAgo, periodLabel, periodParts, coveredLabel, formatLongDate, isStaff, isExecutive } from '../utils';
+import { peso, money, AGING_BADGE, fdate, timeAgo, periodLabel, periodParts, coveredLabelYear, formatLongDate, isStaff, isExecutive } from '../utils';
 import { useAuth } from '../AuthContext';
 import MoneyInput, { fmtNum } from '../MoneyInput';
 import { GRID_ID, gridKeyDown, DateCell, RemarksCell, CoveredCell } from '../gridCells';
+import PeriodText from '../PeriodText';
 import PaymentsModal from '../PaymentsModal';
 import { PROOF_FILES, prepareProof } from '../proofFiles';
 import { followHeader } from '../stickyHead';
@@ -321,7 +322,7 @@ export default function Ledger() {
     if (!search.trim()) return liveEntries;
     const q = search.trim().toLowerCase();
     return liveEntries.filter((r) =>
-      [r.company_name, r.soa_number, r.remarks, r.billing_date, coveredLabel(r.period_from, r.period_to, r.period_date)].filter(Boolean).join(' ').toLowerCase().includes(q)
+      [r.company_name, r.soa_number, r.remarks, r.billing_date, coveredLabelYear(r.period_from, r.period_to, r.period_date)].filter(Boolean).join(' ').toLowerCase().includes(q)
     );
   }, [liveEntries, search]);
 
@@ -811,7 +812,7 @@ export default function Ledger() {
                     {staff ? (
                       <>
                         <td><div className="ro-cell ro-first">{formatLongDate(r.billing_date) || '—'}</div></td>
-                        <td><div className="ro-cell">{coveredLabel(r.period_from, r.period_to, r.period_date) || '—'}</div></td>
+                        <td><div className="ro-cell">{coveredLabelYear(r.period_from, r.period_to, r.period_date) ? <PeriodText text={coveredLabelYear(r.period_from, r.period_to, r.period_date)} /> : '—'}</div></td>
                         <td><div className="ro-cell">{r.soa_number || '—'}</div></td>
                         <td><div className="ro-cell ro-num">{money(r.amount)}</div></td>
                       </>
