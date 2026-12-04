@@ -220,6 +220,8 @@ async function paymentsEnabled() {
     }
     // Net amount processed of a payment (the amount typed in the Payments popup). NULL = an older payment that only has the amount received.
     await exec('ALTER TABLE ledger_payments ADD COLUMN IF NOT EXISTS net_amount NUMERIC(15,2) NULL');
+    // tax_manual: the Tax W/H of this payment was typed by the user (not worked out from the tax %).
+    await exec('ALTER TABLE ledger_payments ADD COLUMN IF NOT EXISTS tax_manual BOOLEAN NOT NULL DEFAULT FALSE');
     payExtrasReady = true;
   }
   return ok;
@@ -266,6 +268,15 @@ async function paymentMath(entryId, p) {
   const e = await one('SELECT c.account_type FROM ledger_entries l JOIN companies c ON c.id = l.company_id WHERE l.id = ?', [entryId]);
   const pct = await taxWithheldPercent();
   const ded = p.pe_amount + p.ca_amount + p.dc_amount;
+  if (p.tax_manual) {
+    // Manual tax: exactly what was typed. Net amount processed = received + tax + deductions (same formula as Auto).
+    const entryAmount = toFloat(await scalar('SELECT amount FROM ledger_entries WHERE id = ?', [entryId]));
+    if (p.manual_tax > entryAmount + 0.009) jsonExit({ ok: false, error: 'The Tax W/H you typed is more than the SOA amount. Please check it.' }, 400);
+    if (p.recv) return { net: round(p.amount + p.manual_tax + ded, 2), tax: p.manual_tax, received: p.amount };
+    const mBase = round(p.net - ded, 2);
+    if (!(mBase - p.manual_tax > 0)) jsonExit({ ok: false, error: 'The deductions and tax are as much as the net amount processed. Check the amounts.' }, 400);
+    return { net: p.net, tax: p.manual_tax, received: round(mBase - p.manual_tax, 2) };
+  }
   if (p.recv) {
     // Paid (received) typed: tax = received x tax% / (100 - tax%), net = received + tax + deductions (same as the Excel)
     const tax = (!p.pay_tax || pct <= 0 || pct >= 100) ? 0 : round(p.amount * pct / (100 - pct), 2);
@@ -415,6 +426,9 @@ function cleanPayment(input) {
   out.ca_amount = ded(input.concern_amount);
   out.dc_amount = ded(input.disc_amount);
   out.pay_tax = input.pay_tax === undefined || input.pay_tax === null ? true : truthy(input.pay_tax);
+  // Manual Tax W/H: the typed amount IS the tax of this payment (no tax % involved)
+  out.tax_manual = truthy(input.tax_manual);
+  out.manual_tax = out.tax_manual ? Math.max(0, round(toFloat(input.manual_tax), 2)) : 0;
   out.recv = input.mode === 'received'; // the amount typed is what was RECEIVED (Paid); the net amount processed is worked out from it
   out.net = out.amount; // otherwise what was typed is the NET amount processed
   return out;
@@ -1502,9 +1516,9 @@ const actions = {
     await mirrorRowToPayments(id);
     const math = await paymentMath(id, p);
     await exec(
-      `INSERT INTO ledger_payments (ledger_entry_id, payment_date, amount, check_ref, check_date, payment_method, payment_method_bank, payment_method_other, remarks, pe_amount, ca_amount, dc_amount, tax_amount, net_amount)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      [id, p.payment_date, math.received, p.check_ref, p.check_date, p.payment_method, p.payment_method_bank, p.payment_method_other, p.remarks, p.pe_amount, p.ca_amount, p.dc_amount, math.tax, math.net]);
+      `INSERT INTO ledger_payments (ledger_entry_id, payment_date, amount, check_ref, check_date, payment_method, payment_method_bank, payment_method_other, remarks, pe_amount, ca_amount, dc_amount, tax_amount, net_amount, tax_manual)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [id, p.payment_date, math.received, p.check_ref, p.check_date, p.payment_method, p.payment_method_bank, p.payment_method_other, p.remarks, p.pe_amount, p.ca_amount, p.dc_amount, math.tax, math.net, !!p.tax_manual]);
     await shiftEntryDeductions(id, p.pe_amount, p.ca_amount, p.dc_amount);
     const newId = toInt(await scalar('SELECT id FROM ledger_payments WHERE ledger_entry_id = ? ORDER BY id DESC LIMIT 1', [id]));
     const row = await syncRowFromPayments(id);
@@ -1561,8 +1575,8 @@ const actions = {
     const math = await paymentMath(toInt(pay.ledger_entry_id), p);
     await exec(
       `UPDATE ledger_payments SET payment_date = ?, amount = ?, check_ref = ?, check_date = ?, payment_method = ?,
-              payment_method_bank = ?, payment_method_other = ?, remarks = ?, pe_amount = ?, ca_amount = ?, dc_amount = ?, tax_amount = ?, net_amount = ? WHERE id = ?`,
-      [p.payment_date, math.received, p.check_ref, p.check_date, p.payment_method, p.payment_method_bank, p.payment_method_other, p.remarks, p.pe_amount, p.ca_amount, p.dc_amount, math.tax, math.net, pid]);
+              payment_method_bank = ?, payment_method_other = ?, remarks = ?, pe_amount = ?, ca_amount = ?, dc_amount = ?, tax_amount = ?, net_amount = ?, tax_manual = ? WHERE id = ?`,
+      [p.payment_date, math.received, p.check_ref, p.check_date, p.payment_method, p.payment_method_bank, p.payment_method_other, p.remarks, p.pe_amount, p.ca_amount, p.dc_amount, math.tax, math.net, !!p.tax_manual, pid]);
     await shiftEntryDeductions(toInt(pay.ledger_entry_id), p.pe_amount - toFloat(pay.pe_amount), p.ca_amount - toFloat(pay.ca_amount), p.dc_amount - toFloat(pay.dc_amount));
     const row = await syncRowFromPayments(toInt(pay.ledger_entry_id));
     return { ok: true, row, data: await paymentsReply(toInt(pay.ledger_entry_id)) };
