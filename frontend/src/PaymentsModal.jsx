@@ -60,7 +60,7 @@ export default function PaymentsModal({ entry, onClose, onChanged, openSheet = f
     setStaged([]);
     setErr('');
     setForm({ recv: '', payment_date: today(), check_ref: '', check_date: '', payment_method: '', payment_method_bank: '', payment_method_other: '', remarks: '',
-      provider_excess: '', concern_amount: '', disc_amount: '', pay_tax: entry.account_type !== 'CHARGE' });
+      provider_excess: '', concern_amount: '', disc_amount: '', pay_tax: true });
   }
   function startEdit(p) {
     setStaged([]);
@@ -72,7 +72,7 @@ export default function PaymentsModal({ entry, onClose, onChanged, openSheet = f
     setForm({ id: p.id, recv: String(Number(p.amount).toFixed(2)), payment_date: p.payment_date || '', check_ref: p.check_ref || '', check_date: p.check_date || '',
       payment_method: p.payment_method || '', payment_method_bank: p.payment_method_bank || '', payment_method_other: p.payment_method_other || '', remarks: p.remarks || '',
       provider_excess: Number(p.pe_amount) ? String(Number(p.pe_amount).toFixed(2)) : '', concern_amount: Number(p.ca_amount) ? String(Number(p.ca_amount).toFixed(2)) : '',
-      disc_amount: Number(p.dc_amount) ? String(Number(p.dc_amount).toFixed(2)) : '', pay_tax: entry.account_type === 'CHARGE' ? false : (p.net_amount === null || p.net_amount === undefined ? true : Number(p.tax_amount) > 0) });
+      disc_amount: Number(p.dc_amount) ? String(Number(p.dc_amount).toFixed(2)) : '', pay_tax: (p.net_amount === null || p.net_amount === undefined ? true : Number(p.tax_amount) > 0) });
   }
 
   async function save(ev) {
@@ -80,7 +80,7 @@ export default function PaymentsModal({ entry, onClose, onChanged, openSheet = f
     setBusy(true); setErr('');
     try {
       const body = { ...form, mode: 'received', amount: rawNum(form.recv), provider_excess: rawNum(form.provider_excess), concern_amount: rawNum(form.concern_amount), disc_amount: rawNum(form.disc_amount),
-        pay_tax: entry.account_type === 'CHARGE' ? 0 : (form.pay_tax ? 1 : 0) };
+        pay_tax: form.pay_tax ? 1 : 0 };
       const r = form.id ? await api.updatePayment(form.id, body) : await api.addPayment(entry.id, body);
       setInfo(r.data);
       setForm(null);
@@ -120,7 +120,7 @@ export default function PaymentsModal({ entry, onClose, onChanged, openSheet = f
     const old = form.id ? info.payments.find((x) => x.id === form.id) : null;
     const n = (v) => Number(v) || 0;
     const pct = n(info.tax_percent);
-    const isCharge = entry.account_type === 'CHARGE';
+    const isCharge = false; // Company Charges have Tax W/H like HMOs
     const gross = n(e.amount);
     const has = (k, v) => n(v); // the three deductions always count
     const typed = { pe: n(rawNum(form.provider_excess)), ca: n(rawNum(form.concern_amount)), dc: n(rawNum(form.disc_amount)) };
@@ -275,7 +275,7 @@ export default function PaymentsModal({ entry, onClose, onChanged, openSheet = f
                     <div className="form-group"><label>Disc</label>
                       <MoneyInput className="num" value={form.disc_amount} placeholder="0.00" onChange={(v) => setForm({ ...form, disc_amount: v })} />
                     </div>
-                    {entry.account_type !== 'CHARGE' && (
+                    {(
                       <div className="form-group"><label>Tax W/H ({Number(info.tax_percent) || 0}% of net minus deductions)</label>
                         <div className="pm-tax">
                           <button type="button" className={`tax-switch${form.pay_tax ? ' on' : ''}`} aria-label={form.pay_tax ? 'Turn Tax W/H off for this payment' : 'Turn Tax W/H on for this payment'}
@@ -374,7 +374,7 @@ const ORD = ['FIRST', 'SECOND', 'THIRD', 'FOURTH', 'FIFTH', 'SIXTH', 'SEVENTH', 
 function PaymentSheet({ entry, e, taxPercent, payments, only, onClose }) {
   const n = (v) => Number(v) || 0;
   const r2 = (v) => Math.round((Number(v) + Number.EPSILON) * 100) / 100;
-  const isCharge = entry.account_type === 'CHARGE';
+  const isCharge = false; // Company Charges have Tax W/H like HMOs
   const soa = r2(n(e.amount) + n(e.surcharge) - n(e.rebate)); // Amount in SOA
   const lines = paymentBreakdown(e, payments, taxPercent, isCharge);
   let cum = 0;

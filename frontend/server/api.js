@@ -268,12 +268,12 @@ async function paymentMath(entryId, p) {
   const ded = p.pe_amount + p.ca_amount + p.dc_amount;
   if (p.recv) {
     // Paid (received) typed: tax = received x tax% / (100 - tax%), net = received + tax + deductions (same as the Excel)
-    const tax = (e.account_type === 'CHARGE' || !p.pay_tax || pct <= 0 || pct >= 100) ? 0 : round(p.amount * pct / (100 - pct), 2);
+    const tax = (!p.pay_tax || pct <= 0 || pct >= 100) ? 0 : round(p.amount * pct / (100 - pct), 2);
     return { net: round(p.amount + tax + ded, 2), tax, received: p.amount };
   }
   const base = round(p.net - ded, 2);
   if (!(base > 0)) jsonExit({ ok: false, error: 'The deductions are as much as the net amount processed. Check the amounts.' }, 400);
-  const tax = (e.account_type === 'CHARGE' || !p.pay_tax) ? 0 : round(base * pct / 100, 2);
+  const tax = (!p.pay_tax) ? 0 : round(base * pct / 100, 2);
   return { net: p.net, tax, received: round(base - tax, 2) };
 }
 
@@ -315,19 +315,25 @@ async function ensureTaxOffColumn() {
        ${hasPays ? `LEFT JOIN (SELECT ledger_entry_id, SUM(tax_amount) AS t, SUM(amount) AS a, SUM(net_amount - pe_amount - ca_amount - dc_amount) AS b
                   FROM ledger_payments WHERE net_amount IS NOT NULL GROUP BY ledger_entry_id) p ON p.ledger_entry_id = l.id` : ''}`);
     for (const r of rows) {
-      const tax = taxFromTotals(r, r.account_type === 'CHARGE', pct, { tax: toFloat(r.net_tax), recv: toFloat(r.net_recv), base: toFloat(r.net_base) });
+      const tax = taxFromTotals(r, false, pct, { tax: toFloat(r.net_tax), recv: toFloat(r.net_recv), base: toFloat(r.net_base) });
       const [receivable, balance] = recalcRow({ ...r, tax_withheld: tax });
       if (Math.abs(tax - toFloat(r.tax_withheld)) < 0.001 && Math.abs(receivable - toFloat(r.receivable_amount)) < 0.001 && Math.abs(balance - toFloat(r.balance)) < 0.001) continue;
       await exec('UPDATE ledger_entries SET tax_withheld = ?, receivable_amount = ?, balance = ? WHERE id = ?', [tax, receivable, balance, r.id]);
     }
     await setSetting('tax_model', 'paid-v2');
   }
+  // Company Charges now have Tax W/H like HMOs. Once, switch it OFF on the entries that already exist, so their figures do not
+  // change; turn it on per entry (or with "Tax W/H: select entries"). New Charge entries start with it ON, like HMO entries.
+  if ((await getSetting('charge_tax_v1', '')) !== 'done') {
+    await exec("UPDATE ledger_entries SET tax_off = TRUE WHERE company_id IN (SELECT id FROM companies WHERE account_type = 'CHARGE')");
+    await setSetting('charge_tax_v1', 'done');
+  }
   taxOffReady = true;
 }
 
 async function autoTaxFor(row) {
   const acctType = await scalar('SELECT account_type FROM companies WHERE id = ?', [toInt(row.company_id)]);
-  return entryTaxFor(row, acctType === 'CHARGE', await taxWithheldPercent());
+  return entryTaxFor(row, false, await taxWithheldPercent()); // Company Charges have Tax W/H like HMOs
 }
 
 /** Paid / Payment Date / Check Ref / Balance of a row = the total and the latest of its payments. */
@@ -1329,7 +1335,7 @@ const actions = {
         const mine = grouped.get(k);
         if (!mine) continue;
         payAmounts.set(k, mine.map((x) => toFloat(x.amount)));
-        payNets.set(k, paymentBreakdown(ent, mine, pct, ent.account_type === 'CHARGE').map((line) => line.net));
+        payNets.set(k, paymentBreakdown(ent, mine, pct, false).map((line) => line.net));
       }
     }
     for (const r of entries) {
@@ -1457,7 +1463,6 @@ const actions = {
       const row = await one('SELECT l.*, c.account_type AS acct_type, c.name AS co_name FROM ledger_entries l JOIN companies c ON c.id = l.company_id WHERE l.id = ?', [id]);
       if (!row) continue;
       await requireCompanyAccess(auth, toInt(row.company_id));
-      if (row.acct_type === 'CHARGE') continue; // Charge to Company accounts never have Tax W/H
       if (!who) who = row.co_name || row.company_name || '';
       const tax = await entryTaxFor({ ...row, id, tax_off: off }, false, pct);
       row.tax_withheld = tax;
@@ -1662,7 +1667,7 @@ const actions = {
     // Rebate is NOT calculated: only a rebate that someone actually enters reduces the balance. An unpaid
     // difference stays outstanding until it is paid.
     const acctType = await scalar('SELECT account_type FROM companies WHERE id = ?', [toInt(row.company_id)]);
-    const autoTax = await entryTaxFor(row, acctType === 'CHARGE', await taxWithheldPercent());
+    const autoTax = await entryTaxFor(row, false, await taxWithheldPercent());
     row.tax_withheld = autoTax;
     const [receivable, balance] = recalcRow(row);
 
@@ -2102,7 +2107,7 @@ const actions = {
     let recalcCount = 0;
     const cid = isSet(input.company_id) ? toInt(input.company_id) : null;
     if (truthy(input.recalc_existing) && cid && (await canAccessCompany(auth, cid))) {
-      const recalcIsCharge = (await scalar('SELECT account_type FROM companies WHERE id = ?', [cid])) === 'CHARGE';
+      const recalcIsCharge = false; // Company Charges have Tax W/H like HMOs
       await ensureTaxOffColumn();
       const rows = await all('SELECT id, amount, surcharge, rebate, paid_amount, receivable_amount, tax_off, provider_excess, concern_amount, disc_amount, pe_on, ca_on, dc_on FROM ledger_entries WHERE company_id = ?', [cid]);
       for (const r of rows) {

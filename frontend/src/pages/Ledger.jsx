@@ -150,8 +150,7 @@ function deriveRow(e, taxPct, amountOverride, paidOverride) {
   // own tax, and an amount typed straight into Paid is "received" so its tax is worked back from it, never more than
   // tax % of the SOA (see src/taxMath.js)
   const typedRecv = Math.max(0, paid - (Number(e.pay_recv) || 0));
-  const tax = e.account_type === 'CHARGE' ? 0
-    : r2((Number(e.pay_tax) || 0) + (e.tax_off ? 0 : typedTax(typedRecv, typedRoom(amount, deduct, e.pay_base), taxPct)));
+  const tax = r2((Number(e.pay_tax) || 0) + (e.tax_off ? 0 : typedTax(typedRecv, typedRoom(amount, deduct, e.pay_base), taxPct)));
   const receivable = r2(amount - tax - deduct + (Number(e.surcharge) || 0) - (Number(e.rebate) || 0));
   return { tax_withheld: tax, receivable_amount: receivable, balance: Math.max(0, r2(receivable - paid)), variance: Math.max(0, r2(paid - receivable)) };
 }
@@ -463,7 +462,7 @@ export default function Ledger() {
 
   // Switch the automatic Tax W/H off (or back on) for the chosen entries only.
   async function applyTaxOff(ids, off) {
-    const rows = entries.filter((e) => ids.includes(e.id) && e.account_type !== 'CHARGE' && !!e.tax_off !== off);
+    const rows = entries.filter((e) => ids.includes(e.id) && !!e.tax_off !== off);
     if (!rows.length) { setTaxMsg(off ? 'Those entries already have Tax W/H turned off.' : 'Those entries already have Tax W/H turned on.'); return; }
     if (off) {
       const settled = rows.filter((e) => (Number(e.paid_amount) || 0) > 0.009 && r2(Number(e.balance) || 0) <= 0.009);
@@ -780,8 +779,8 @@ export default function Ledger() {
                   <th className="text-right">
                     {taxSel && (
                       <input type="checkbox" className="tax-check" title="Select every entry shown" aria-label="Select every entry shown"
-                        checked={filtered.filter((r) => r.account_type !== 'CHARGE').length > 0 && filtered.filter((r) => r.account_type !== 'CHARGE').every((r) => taxSel.has(r.id))}
-                        onChange={(e) => setTaxSel(e.target.checked ? new Set(filtered.filter((r) => r.account_type !== 'CHARGE').map((r) => r.id)) : new Set())} />
+                        checked={filtered.length > 0 && filtered.every((r) => taxSel.has(r.id))}
+                        onChange={(e) => setTaxSel(e.target.checked ? new Set(filtered.map((r) => r.id)) : new Set())} />
                     )}
                     Tax
                   </th>
@@ -831,16 +830,16 @@ export default function Ledger() {
                         ))
                         : (Number(r.paid_amount) > 0
                           // no payment records: everything paid so far is one payment
-                          ? <div className="recv-line">{money(paymentBreakdown(r, [{ amount: r.paid_amount }], taxPct, r.account_type === 'CHARGE')[0].net)}</div>
+                          ? <div className="recv-line">{money(paymentBreakdown(r, [{ amount: r.paid_amount }], taxPct, false)[0].net)}</div>
                           : <span style={{ color: 'var(--slate)' }}>—</span>)}
                     </td>
-                    <td><div className="ro-cell ro-num" title="Amount x tax %">{money(r.account_type === 'CHARGE' ? 0 : r2((Number(r.amount) || 0) * taxPct / 100))}</div></td>
+                    <td><div className="ro-cell ro-num" title="Amount x tax %">{money(r2((Number(r.amount) || 0) * taxPct / 100))}</div></td>
                     {staff ? (
                         <td><div className="ro-cell ro-num">{r.tax_off && <span className="tax-off-tag" title="Tax W/H is turned off for this entry">OFF</span>}{money(r.tax_withheld)}</div></td>
                     ) : (
                         <td>
                           <div className={`ro-cell ro-num tax-cell${r.tax_off ? ' is-off' : ''}`} title={r.tax_off ? 'Tax W/H is turned off for this entry' : 'Automatic: Amount x tax %'}>
-                            {r.account_type !== 'CHARGE' && (taxSel ? (
+                            {(taxSel ? (
                               <input type="checkbox" className="tax-check" aria-label="Select this entry" checked={taxSel.has(r.id)}
                                 onChange={(e) => setTaxSel((cur) => { const n = new Set(cur); if (e.target.checked) n.add(r.id); else n.delete(r.id); return n; })} />
                             ) : (
