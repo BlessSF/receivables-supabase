@@ -20,7 +20,7 @@ import { buildMonthlyReport } from './monthly.js';
 import { parseSoa, matchHmo } from './soa.js';
 import {
   daysOverdue, agingBucket, agingRangeFromRequest, agingInRange, makeImplicitDue, dueOf,
-  agingGraceDays, agingGraceEnabled, paymentTermsMonths, reportFollowBillingDate, reportLineLevel, autoCoveredPeriodEnabled, coveredPeriodRules, agingGraceSavedDays, taxWithheldPercent, getSetting, setSetting, soaNumberConflicts, soaNumberHolder, recordSoaNumberUsed, releaseSoaForEntry,
+  agingGraceDays, agingGraceEnabled, paymentTermsMonths, makeDueMonth, reportFollowBillingDate, reportLineLevel, autoCoveredPeriodEnabled, coveredPeriodRules, agingGraceSavedDays, taxWithheldPercent, getSetting, setSetting, soaNumberConflicts, soaNumberHolder, recordSoaNumberUsed, releaseSoaForEntry,
   nextSoaNumber, branchWhere, branchWhereStandalone, canAccessCompany, syncLedgerCompanyNames,
 } from './lib.js';
 
@@ -881,6 +881,7 @@ const actions = {
     const rows = await all(sql, params);
     const due = await makeImplicitDue();
     const terms = await paymentTermsMonths();
+    const dueMonth = await makeDueMonth(); // same due rule as Reports by Month (Billing Date switch or payment terms)
     const payMap = await paymentsByEntry(); // each payment counts in the month it was received
 
     const blank = () => ({ billed: 0, collected: 0, outstanding: 0, past_due: 0, past_due_count: 0, entries: 0, open_count: 0 });
@@ -913,7 +914,7 @@ const actions = {
         id: toInt(r.id), company_id: toInt(r.company_id), company_name: r.company_name, account_type: r.account_type,
         soa_number: r.soa_number || '', period_from: r.period_from, period_to: r.period_to, billing_date: r.billing_date,
         amount: toFloat(r.amount), paid_amount: toFloat(r.paid_amount), balance: bal, due_date: dd, days: daysOverdue(dd),
-        basis: r.due_date ? 'its own Due Date' : bk ? `billed ${monthLabel(bk)} + ${terms} month${terms === 1 ? '' : 's'}` : 'billing date',
+        basis: dueMonth.basis(r, monthLabel),
       };
     };
     const pdAdd = (r, bal) => {
@@ -925,7 +926,7 @@ const actions = {
         id: toInt(r.id), company_id: toInt(r.company_id), company_name: r.company_name, account_type: r.account_type,
         soa_number: r.soa_number || '', period_from: r.period_from, period_to: r.period_to, billing_date: r.billing_date,
         balance: bal, due_date: dd, days: daysOverdue(dd),
-        basis: r.due_date ? 'its own Due Date' : bk ? `billed ${monthLabel(bk)} + ${terms} month${terms === 1 ? '' : 's'}` : 'billing date',
+        basis: dueMonth.basis(r, monthLabel),
       });
     };
     // unpaid balance whose DUE DATE falls in the selected month (not the covered period)
@@ -978,8 +979,7 @@ const actions = {
       }
       if (open) {
         // same rule as Reports by Month: its own Due Date, else its billing month + the payment terms (Settings)
-        const bk = billingMonthKey(r);
-        const dk = r.due_date ? monthKey(r.due_date) : (bk ? addMonthsKey(bk, terms) : null);
+        const dk = dueMonth.key(r);
         const dueYm = dk ? { y: toInt(dk.slice(0, 4)), m: toInt(dk.slice(5, 7)) } : null;
         if (inPeriod(dueYm)) {
           dueIn.total += bal; dueIn.count++;
@@ -1046,7 +1046,7 @@ const actions = {
       view, year, month, fm,
       period: withRate(period),
       due_in: dueIn,
-      payment_terms: terms,
+      payment_terms: terms, follow_billing_date: dueMonth.followBilling,
       past_due_list: pdList.sort((a, b) => (b.days ?? 0) - (a.days ?? 0) || b.balance - a.balance).slice(0, 500),
       billed_list: billedList.sort((a, b) => b.amount - a.amount).slice(0, 500),
       collected_list: collList.sort((a, b) => (parseDate(b.payment_date) ?? 0) - (parseDate(a.payment_date) ?? 0) || b.amount - a.amount).slice(0, 500),
@@ -2795,13 +2795,14 @@ const actions = {
     const [bw, bp] = branchWhere(auth, 'c');
     // receivables, split with the same due rule as Reports by Month: its own Due Date, else its billing month + the payment terms
     const terms = await paymentTermsMonths();
+    const dueMonth = await makeDueMonth(); // same due rule as Reports by Month
     const rows = await all(`SELECT l.balance, l.billing_date, l.period_from, l.period_date, l.due_date FROM ledger_entries l JOIN companies c ON c.id = l.company_id WHERE l.balance > 0.009 ${bw}`, bp);
     const nowKey = currentMonthKey();
     const rec = { due: 0, due_count: 0, not_yet: 0, not_yet_count: 0, unplaced: 0, unplaced_count: 0 };
     for (const r of rows) {
       const bal = toFloat(r.balance);
       const pk = billingMonthKey(r);
-      const dueKey = r.due_date ? monthKey(r.due_date) : (pk ? addMonthsKey(pk, terms) : null);
+      const dueKey = dueMonth.key(r);
       if (!dueKey) { rec.unplaced += bal; rec.unplaced_count++; rec.not_yet += bal; rec.not_yet_count++; continue; }
       if (dueKey <= nowKey) { rec.due += bal; rec.due_count++; } else { rec.not_yet += bal; rec.not_yet_count++; }
     }

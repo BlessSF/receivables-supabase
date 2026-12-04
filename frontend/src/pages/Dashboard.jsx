@@ -439,7 +439,7 @@ export default function Dashboard() {
             <div className="kpi-dark-track"><div className="kpi-dark-fill" style={{ width: `${p.outstanding ? Math.min(100, (data.due_in.total / p.outstanding) * 100) : 0}%` }} /></div>
             <div className="kpi-dark-footer">
               <span className="kpi-dark-left">{data.due_in.count} {data.due_in.count === 1 ? 'entry' : 'entries'} due</span>
-              <span className="kpi-dark-right">by Due Date / {data.payment_terms ?? 2}-month terms</span>
+              <span className="kpi-dark-right">{data.follow_billing_date ? 'by Due Date / Billing Date' : `by Due Date / ${data.payment_terms ?? 2}-month terms`}</span>
             </div>
             {data.due_in.before > 0.009 && (
               <div className="dash-due-plus">
@@ -715,7 +715,7 @@ export default function Dashboard() {
             head: ['Company', 'SOA #', 'Covered period', 'Due', 'Balance'],
             cells: (r) => [<td key="c" style={{ fontWeight: 600 }}>{r.company_name}</td>, <td key="s" style={{ whiteSpace: 'nowrap' }}>{r.soa_number || '—'}</td>, <td key="p" style={{ whiteSpace: 'nowrap' }}>{coveredLabel(r.period_from, r.period_to) || '—'}</td>, <td key="d" className="why-reason">{r.due_date ? `${fdate(r.due_date)}${r.days > 0 ? ` · ${r.days}d late` : ''}` : '—'}</td>, <td key="b" className="text-right num" style={{ fontWeight: 700 }}>{peso(r.balance)}</td>] },
           due: { list: data.due_list, total: data.due_in?.total || 0, count: data.due_in?.count || 0, title: `Why ${peso(data.due_in?.total || 0)} is due`, field: (r) => r.balance, sum: 'TOTAL DUE',
-            sub: `${data.due_in?.count || 0} unpaid ${(data.due_in?.count || 0) === 1 ? 'entry' : 'entries'} whose due date falls in ${periodName}. An entry is due on its own Due Date if it has one, otherwise ${data.payment_terms ?? 2} month${(data.payment_terms ?? 2) === 1 ? '' : 's'} after its billing month. Click a row to open it in the Ledger.`,
+            sub: `${data.due_in?.count || 0} unpaid ${(data.due_in?.count || 0) === 1 ? 'entry' : 'entries'} whose due date falls in ${periodName}. An entry is due on its own Due Date if it has one, otherwise ${data.follow_billing_date ? 'in the month of its Billing Date' : `${data.payment_terms ?? 2} month${(data.payment_terms ?? 2) === 1 ? '' : 's'} after its billing month`}. Click a row to open it in the Ledger.`,
             head: ['Company', 'SOA #', 'Covered period', 'Why it is due', 'Balance'],
             cells: (r) => [<td key="c" style={{ fontWeight: 600 }}>{r.company_name}</td>, <td key="s" style={{ whiteSpace: 'nowrap' }}>{r.soa_number || '—'}</td>, <td key="p" style={{ whiteSpace: 'nowrap' }}>{coveredLabel(r.period_from, r.period_to) || '—'}</td>, <td key="w" className="why-reason">Due {fdate(r.due_date)} ({r.basis})</td>, <td key="b" className="text-right num" style={{ fontWeight: 700 }}>{peso(r.balance)}</td>] },
         }[whyKind];
@@ -734,6 +734,8 @@ export default function Dashboard() {
         const boxLbl = { fontSize: 11, textTransform: 'uppercase', letterSpacing: '.04em', color: '#64748b', fontWeight: 600 };
         const boxVal = { fontSize: 20, fontWeight: 700, marginTop: 2 };
         const colTitle = { fontWeight: 700, margin: '0 0 6px' };
+        // totals stay visible at the bottom of each scrolling list
+        const stickyFoot = { position: 'sticky', bottom: 0, zIndex: 2, background: '#f1f5f9', borderTop: '2px solid #0f172a', fontWeight: 800 };
         return (
           <div className="pm-backdrop" onMouseDown={(ev) => { if (ev.target === ev.currentTarget) close(); }}>
             <div className="pm-card why-card" role="dialog" aria-modal="true" aria-label={K.title} style={showCombined ? { width: 'min(1500px, 96vw)', maxWidth: '96vw' } : undefined}>
@@ -754,8 +756,8 @@ export default function Dashboard() {
                   <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(560px, 1fr))', gap: 16, alignItems: 'start' }}>
                     <div>
                       <div style={colTitle}>Already past due (before {periodName})</div>
-                      <div className="table-wrap why-wrap">
-                        <table className="data-table">
+                      <div className="table-wrap why-wrap" style={{ maxHeight: '44vh' }}>
+                        <table className="data-table" style={{ fontSize: 12.5 }}>
                           <thead><tr><th>Company</th><th>SOA #</th><th>Covered period</th><th>Due date</th><th className="text-right">Days late</th><th className="text-right">Balance</th></tr></thead>
                           <tbody>
                             {pastList.length === 0 && <tr><td colSpan={6} className="empty-state">Nothing here.</td></tr>}
@@ -763,21 +765,21 @@ export default function Dashboard() {
                               <tr key={`pd-${r.id}`} className="clickable-row" title="Open this entry in the Ledger" onClick={() => navigate(`/ledger?company_id=${r.company_id}&entry=${r.id}`)}>
                                 <td style={{ fontWeight: 600 }}>{r.company_name}</td>
                                 <td style={{ whiteSpace: 'nowrap' }}>{r.soa_number || '—'}</td>
-                                <td style={{ whiteSpace: 'nowrap' }}>{coveredLabel(r.period_from, r.period_to) || '—'}</td>
-                                <td style={{ whiteSpace: 'nowrap' }} title={r.basis}>{fdate(r.due_date)}</td>
+                                <td>{coveredLabel(r.period_from, r.period_to) || '—'}</td>
+                                <td title={r.basis}>{fdate(r.due_date)}</td>
                                 <td className="text-right num">{r.days > 0 ? r.days : '—'}</td>
                                 <td className="text-right num" style={{ fontWeight: 700 }}>{peso(r.balance)}</td>
                               </tr>
                             ))}
                           </tbody>
-                          <tfoot><tr><td colSpan={5}>TOTAL PAST DUE</td><td className="text-right num">{peso(pastSum)}</td></tr></tfoot>
+                          <tfoot><tr><td colSpan={5} style={stickyFoot}>TOTAL PAST DUE</td><td className="text-right num" style={stickyFoot}>{peso(pastSum)}</td></tr></tfoot>
                         </table>
                       </div>
                     </div>
                     <div>
                       <div style={colTitle}>Due in {periodName}</div>
-                      <div className="table-wrap why-wrap">
-                        <table className="data-table">
+                      <div className="table-wrap why-wrap" style={{ maxHeight: '44vh' }}>
+                        <table className="data-table" style={{ fontSize: 12.5 }}>
                           <thead><tr><th>Company</th><th>SOA #</th><th>Covered period</th><th>Due date</th><th className="text-right">Balance</th></tr></thead>
                           <tbody>
                             {list.length === 0 && <tr><td colSpan={5} className="empty-state">Nothing here.</td></tr>}
@@ -785,13 +787,13 @@ export default function Dashboard() {
                               <tr key={`du-${r.id}-${i}`} className="clickable-row" title="Open this entry in the Ledger" onClick={() => navigate(`/ledger?company_id=${r.company_id}&entry=${r.id}`)}>
                                 <td style={{ fontWeight: 600 }}>{r.company_name}</td>
                                 <td style={{ whiteSpace: 'nowrap' }}>{r.soa_number || '—'}</td>
-                                <td style={{ whiteSpace: 'nowrap' }}>{coveredLabel(r.period_from, r.period_to) || '—'}</td>
-                                <td style={{ whiteSpace: 'nowrap' }} title={r.basis}>{fdate(r.due_date)}</td>
+                                <td>{coveredLabel(r.period_from, r.period_to) || '—'}</td>
+                                <td title={r.basis}>{fdate(r.due_date)}</td>
                                 <td className="text-right num" style={{ fontWeight: 700 }}>{peso(r.balance)}</td>
                               </tr>
                             ))}
                           </tbody>
-                          <tfoot><tr><td colSpan={4}>TOTAL DUE {String(periodName).toUpperCase()}{cut ? ` (first ${list.length} of ${K.count} shown)` : ''}</td><td className="text-right num">{peso(sum)}</td></tr></tfoot>
+                          <tfoot><tr><td colSpan={4} style={stickyFoot}>TOTAL DUE {String(periodName).toUpperCase()}{cut ? ` (first ${list.length} of ${K.count} shown)` : ''}</td><td className="text-right num" style={stickyFoot}>{peso(sum)}</td></tr></tfoot>
                         </table>
                       </div>
                     </div>
@@ -831,7 +833,7 @@ export default function Dashboard() {
                 <div>
                   <h2>Why {peso(pdTotal)} is past due</h2>
                   <div className="pm-sub">
-                    {pdCount} unpaid {pdCount === 1 ? 'entry' : 'entries'} whose due date has already passed. An entry is due on its own Due Date if it has one, otherwise {data.payment_terms ?? 2} month{(data.payment_terms ?? 2) === 1 ? '' : 's'} after its billing month (you can change this in Settings → Terms &amp; past due). Click a row to open it in the Ledger.
+                    {pdCount} unpaid {pdCount === 1 ? 'entry' : 'entries'} whose due date has already passed. An entry is due on its own Due Date if it has one, otherwise {data.follow_billing_date ? 'in the month of its Billing Date' : `${data.payment_terms ?? 2} month${(data.payment_terms ?? 2) === 1 ? '' : 's'} after its billing month`} (you can change this in Settings → Terms &amp; past due). Click a row to open it in the Ledger.
                   </div>
                 </div>
                 <button type="button" className="btn btn-secondary btn-sm" onClick={() => setPdOpen(false)}>Close</button>
