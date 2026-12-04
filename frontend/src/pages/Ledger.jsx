@@ -861,7 +861,7 @@ export default function Ledger() {
                         <td><div className="ro-cell ro-num">{r.tax_off && <span className="tax-off-tag" title="Tax W/H is turned off for this entry">OFF</span>}{money(r.tax_withheld)}</div></td>
                     ) : (
                         <td>
-                          <div className={`ro-cell ro-num tax-cell${r.tax_off && !r.pay_manual ? ' is-off' : ''}`} style={{ flexWrap: 'wrap', rowGap: 2, lineHeight: 1.25, whiteSpace: 'normal', overflow: 'visible', padding: '5px 6px' }} title={r.tax_off ? 'Tax W/H is turned off for this entry' : 'Automatic: Amount x tax %'}>
+                          <div className={`ro-cell ro-num tax-cell${r.tax_off && !r.pay_manual ? ' is-off' : ''}`} style={{ flexWrap: r.payment_count > 1 ? 'wrap' : 'nowrap', gap: 5, rowGap: 2, lineHeight: 1.25, whiteSpace: 'normal', overflow: 'visible', padding: '5px 6px' }} title={r.tax_off ? 'Tax W/H is turned off for this entry' : 'Automatic: Amount x tax %'}>
                             {(taxSel ? (
                               <input type="checkbox" className="tax-check" aria-label="Select this entry" checked={taxSel.has(r.id)}
                                 onChange={(e) => setTaxSel((cur) => { const n = new Set(cur); if (e.target.checked) n.add(r.id); else n.delete(r.id); return n; })} />
@@ -881,15 +881,15 @@ export default function Ledger() {
                                 <button type="button" className="tax-amt" disabled={taxBusy} style={{ background: 'none', border: 0, padding: 0, font: 'inherit', color: 'inherit', cursor: 'text', textDecoration: 'inherit' }}
                                   title="Click to type the Tax W/H by hand" onClick={(ev) => { ev.stopPropagation(); setTaxEdit({ id: r.id, value: String(Number(r.tax_withheld || 0).toFixed(2)) }); }}>{money(r.tax_withheld)}</button>
                                 {r.pay_manual && (
-                                  <button type="button" className="tax-off-tag" disabled={taxBusy} style={{ cursor: 'pointer', margin: 0 }} title={`Tax W/H typed by hand: ${peso(r.pay_manual_total)}. Click to go back to Auto.`}
-                                    onClick={(ev) => { ev.stopPropagation(); saveManualTax(r, ''); }}>MANUAL ✕</button>
+                                  <button type="button" className="tax-off-tag" disabled={taxBusy} style={{ cursor: 'pointer', margin: 0, border: 0, fontSize: 9, lineHeight: '14px', padding: '0 4px', whiteSpace: 'nowrap' }} title={`Manual: Tax W/H typed by hand (${peso(r.pay_manual_total)}). Click to go back to Auto.`}
+                                    onClick={(ev) => { ev.stopPropagation(); saveManualTax(r, ''); }}>M</button>
                                 )}
                               </>
                             ) : (
                               <>
                                 <span className="tax-amt" title={r.payment_count > 1 ? `Total Tax W/H of ${r.payment_count} payments. Set the tax on each payment with the × button.` : undefined}>{money(r.tax_withheld)}</span>
-                                {r.pay_manual && <span className="tax-off-tag" style={{ margin: 0 }} title={`Typed by hand on a payment: ${peso(r.pay_manual_total)}`}>MANUAL {money(r.pay_manual_total)}</span>}
-                                {r.payment_count > 1 && <span style={{ flexBasis: '100%', textAlign: 'right', fontSize: 10, color: 'var(--slate)' }}>total of {r.payment_count} payments</span>}
+                                {r.pay_manual && <span className="tax-off-tag" style={{ margin: 0, fontSize: 9, lineHeight: '14px', padding: '0 4px', whiteSpace: 'nowrap' }} title={`Manual: Tax W/H typed by hand on a payment (${peso(r.pay_manual_total)})`}>M</span>}
+                                {r.payment_count > 1 && <span style={{ flexBasis: '100%', textAlign: 'right', fontSize: 10, color: 'var(--slate)' }}>total of {r.payment_count} payments{r.pay_manual ? ` · manual ${money(r.pay_manual_total)}` : ''}</span>}
                               </>
                             )}
                           </div>
