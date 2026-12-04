@@ -2259,9 +2259,9 @@ const actions = {
   async get_deductions(input, auth) {
     const [bw, bp] = branchWhere(auth, 'c');
     const rows = await all(
-      `SELECT l.id, l.company_id, l.soa_number, l.disc_amount, l.provider_excess, l.concern_amount, l.payment_date, l.billing_date, c.name AS company_name, c.account_type
+      `SELECT l.id, l.company_id, l.soa_number, l.disc_amount, l.provider_excess, l.concern_amount, l.tax_withheld, l.payment_date, l.billing_date, c.name AS company_name, c.account_type
        FROM ledger_entries l JOIN companies c ON c.id = l.company_id
-       WHERE (l.disc_amount > 0.004 OR l.provider_excess > 0.004 OR l.concern_amount > 0.004) ${bw}`, bp);
+       WHERE (l.disc_amount > 0.004 OR l.provider_excess > 0.004 OR l.concern_amount > 0.004 OR l.tax_withheld > 0.004) ${bw}`, bp);
     const iso = (v) => {
       const t = trim(v ?? '');
       if (/^\d{4}-\d{2}-\d{2}/.test(t)) return t.slice(0, 10);
@@ -2272,10 +2272,10 @@ const actions = {
     const group = ['day', 'month', 'year'].includes(input.group) ? input.group : 'month';
     const basis = input.basis === 'payment' ? 'payment' : 'billing';
     const companyId = toInt(input.company_id);
-    const zero = () => ({ disc: 0, excess: 0, concern: 0, total: 0 });
+    const zero = () => ({ disc: 0, excess: 0, concern: 0, tax: 0, total: 0 });
     const add = (t, r) => {
-      t.disc = round(t.disc + r.disc, 2); t.excess = round(t.excess + r.excess, 2); t.concern = round(t.concern + r.concern, 2);
-      t.total = round(t.disc + t.excess + t.concern, 2);
+      t.disc = round(t.disc + r.disc, 2); t.excess = round(t.excess + r.excess, 2); t.concern = round(t.concern + r.concern, 2); t.tax = round(t.tax + r.tax, 2);
+      t.total = round(t.disc + t.excess + t.concern + t.tax, 2);
     };
     const list = [];
     for (const r of rows) {
@@ -2284,7 +2284,7 @@ const actions = {
       if (to && (!d || d > to)) continue;
       if (companyId && toInt(r.company_id) !== companyId) continue;
       list.push({ company_id: toInt(r.company_id), company_name: r.company_name, charge: r.account_type === 'CHARGE', date: d,
-        disc: toFloat(r.disc_amount), excess: toFloat(r.provider_excess), concern: toFloat(r.concern_amount) });
+        disc: toFloat(r.disc_amount), excess: toFloat(r.provider_excess), concern: toFloat(r.concern_amount), tax: toFloat(r.tax_withheld) });
     }
     const byCompany = new Map();
     const bySeries = new Map();

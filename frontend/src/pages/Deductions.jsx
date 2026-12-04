@@ -18,6 +18,7 @@ const COLS = [
   ['disc', 'Discount'],
   ['excess', 'Provider Excess'],
   ['concern', 'Concern Amount'],
+  ['tax', 'Tax W/H'],
 ];
 
 export default function Deductions() {
@@ -100,7 +101,7 @@ export default function Deductions() {
       <div className="page-header">
         <div>
           <h1>Deductions Report</h1>
-          <div className="subtitle">Discount, Provider Excess and Concern Amount, per HMO and per company charge, by day, month or year</div>
+          <div className="subtitle">Discount, Provider Excess, Concern Amount and Tax W/H, per HMO and per company charge, by day, month or year</div>
         </div>
       </div>
 
@@ -180,7 +181,7 @@ export default function Deductions() {
         {basis === 'billing'
           ? "Each deduction is counted on the entry's billing date."
           : "Each deduction is counted on the entry's payment date (its billing date while nothing is paid yet)."}
-        {' '}Total = Discount + Provider Excess + Concern Amount, the three amounts subtracted from the receivable.
+        {' '}Total = Discount + Provider Excess + Concern Amount + Tax W/H.
       </p>
     </div>
   );
