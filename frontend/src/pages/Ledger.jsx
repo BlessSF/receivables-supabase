@@ -243,6 +243,8 @@ export default function Ledger() {
   const [taxSel, setTaxSel] = useState(null); // null = normal view; a Set of entry ids while choosing entries for Tax W/H on/off
   const [taxBusy, setTaxBusy] = useState(false);
   const [taxMsg, setTaxMsg] = useState('');
+  const taxSaving = useRef(false);
+  const [taxEdit, setTaxEdit] = useState(null); // { id, value }: typing the Tax W/H of one entry by hand
 
   const reload = useCallback(() => {
     api.getLedger(companyId || null).then((r) => setData(r.data)).catch((e) => setErr(e.message));
@@ -458,6 +460,27 @@ export default function Ledger() {
     }));
     // Paid / amounts change the aging buckets and Paid status: refresh them quietly.
     if (companyId && ['paid_amount', 'amount', 'tax_withheld', 'surcharge', 'provider_excess', 'concern_amount', 'disc_amount', 'pe_on', 'ca_on', 'dc_on'].includes(field)) reload();
+  }
+
+  // Type the Tax W/H of an entry that has one payment (value '' = back to Auto). With 2+ payments use the payments window.
+  async function saveManualTax(r, value) {
+    setTaxEdit(null);
+    if (taxSaving.current) return; // Enter and the box losing focus must not save twice
+    const raw = String(value ?? '').trim();
+    if (raw !== '' && Math.abs(Number(raw) - (Number(r.tax_withheld) || 0)) < 0.005) return; // nothing changed
+    taxSaving.current = true;
+    setTaxBusy(true); setTaxMsg('');
+    try {
+      const res = await api.setPaymentTax(r.id, raw === '' ? null : raw);
+      setData((d) => ({ ...d, entries: d.entries.map((e) => (e.id === r.id ? { ...e, ...res.row } : e)) }));
+      setTaxMsg(raw === '' ? 'Tax W/H is Auto again for this entry.' : 'Tax W/H saved as typed.');
+      reload();
+    } catch (e) {
+      setTaxMsg(e.message || 'Could not save the Tax W/H.');
+    } finally {
+      taxSaving.current = false;
+      setTaxBusy(false);
+    }
   }
 
   // Switch the automatic Tax W/H off (or back on) for the chosen entries only.
@@ -838,7 +861,7 @@ export default function Ledger() {
                         <td><div className="ro-cell ro-num">{r.tax_off && <span className="tax-off-tag" title="Tax W/H is turned off for this entry">OFF</span>}{money(r.tax_withheld)}</div></td>
                     ) : (
                         <td>
-                          <div className={`ro-cell ro-num tax-cell${r.tax_off ? ' is-off' : ''}`} title={r.tax_off ? 'Tax W/H is turned off for this entry' : 'Automatic: Amount x tax %'}>
+                          <div className={`ro-cell ro-num tax-cell${r.tax_off && !r.pay_manual ? ' is-off' : ''}`} title={r.tax_off ? 'Tax W/H is turned off for this entry' : 'Automatic: Amount x tax %'}>
                             {(taxSel ? (
                               <input type="checkbox" className="tax-check" aria-label="Select this entry" checked={taxSel.has(r.id)}
                                 onChange={(e) => setTaxSel((cur) => { const n = new Set(cur); if (e.target.checked) n.add(r.id); else n.delete(r.id); return n; })} />
@@ -848,7 +871,26 @@ export default function Ledger() {
                                 aria-label={r.tax_off ? 'Turn Tax W/H on for this entry' : 'Turn Tax W/H off for this entry'}
                                 onClick={(e) => { e.stopPropagation(); applyTaxOff([r.id], !r.tax_off); }}><span /></button>
                             ))}
-                            <span className="tax-amt">{money(r.tax_withheld)}</span>
+                            {taxEdit && taxEdit.id === r.id ? (
+                              <MoneyInput className="num tax-input" autoFocus value={taxEdit.value} placeholder="0.00" style={{ width: 96, textAlign: 'right' }}
+                                onChange={(v) => setTaxEdit({ id: r.id, value: v })}
+                                onKeyDown={(ev) => { if (ev.key === 'Enter') { ev.preventDefault(); saveManualTax(r, taxEdit.value); } else if (ev.key === 'Escape') setTaxEdit(null); }}
+                                onBlur={() => saveManualTax(r, taxEdit.value)} />
+                            ) : (r.payment_count <= 1 && (Number(r.paid_amount) || 0) > 0.009 && !taxSel) ? (
+                              <>
+                                <button type="button" className="tax-amt" disabled={taxBusy} style={{ background: 'none', border: 0, padding: 0, font: 'inherit', color: 'inherit', cursor: 'text', textDecoration: 'inherit' }}
+                                  title="Click to type the Tax W/H by hand" onClick={(ev) => { ev.stopPropagation(); setTaxEdit({ id: r.id, value: String(Number(r.tax_withheld || 0).toFixed(2)) }); }}>{money(r.tax_withheld)}</button>
+                                {r.pay_manual && (
+                                  <button type="button" className="tax-off-tag" disabled={taxBusy} style={{ cursor: 'pointer' }} title="Typed by hand. Click to go back to Auto."
+                                    onClick={(ev) => { ev.stopPropagation(); saveManualTax(r, ''); }}>MANUAL ✕</button>
+                                )}
+                              </>
+                            ) : (
+                              <>
+                                <span className="tax-amt" title={r.payment_count > 1 ? 'More than one payment: set the tax on each payment (× button)' : undefined}>{money(r.tax_withheld)}</span>
+                                {r.pay_manual && <span className="tax-off-tag" title="A payment of this entry has its Tax W/H typed by hand">MANUAL</span>}
+                              </>
+                            )}
                           </div>
                         </td>
                     )}

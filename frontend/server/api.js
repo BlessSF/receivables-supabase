@@ -56,7 +56,7 @@ const NAV_PAGE_ACTIONS = {
   '/hmos': ['get_hmos', 'get_hmo', 'get_companies'],
   '/company-charges': ['get_companies'],
   '/billing': ['get_billing', 'save_billing', 'parse_soa', 'post_billing', 'get_settings', 'get_companies'],
-  '/ledger': ['get_ledger', 'inline_update_ledger', 'get_companies', 'get_payments', 'add_payment', 'update_payment', 'delete_payment', 'add_payment_proof', 'delete_payment_proof', 'get_payment_proof'],
+  '/ledger': ['get_ledger', 'inline_update_ledger', 'get_companies', 'get_payments', 'add_payment', 'update_payment', 'set_payment_tax', 'delete_payment', 'add_payment_proof', 'delete_payment_proof', 'get_payment_proof'],
   '/discounts': ['get_discounts', 'get_companies'],
   '/deductions': ['get_deductions', 'get_companies'],
   '/aging': ['get_aging', 'get_companies'],
@@ -172,7 +172,7 @@ async function userPayload(u) {
 // and edit only the three payment fields of a ledger row.
 const STAFF_ACTIONS = new Set([
   'get_dashboard', 'get_company_dashboard', 'get_companies', 'get_ledger', 'inline_update_ledger', 'get_monthly_report',
-  'get_payments', 'add_payment', 'update_payment', 'delete_payment', 'add_payment_proof', 'delete_payment_proof', 'get_payment_proof',
+  'get_payments', 'add_payment', 'update_payment', 'set_payment_tax', 'delete_payment', 'add_payment_proof', 'delete_payment_proof', 'get_payment_proof',
   'get_billing', 'save_billing', 'parse_soa', 'post_billing', 'get_settings', // Billing: open, import SOA, post (no void)
   'get_hmos', 'get_hmo', // Companies / HMOs pages are view-only for staff
   'get_payables', 'save_payable', 'get_main_fund', 'get_main_day', 'save_main_fund', 'get_cash_position', 'save_cash_position', 'save_account_titles', 'add_payables_bulk', 'set_payable_status', 'set_payable_release', 'clear_released_payable', 'delete_payable', 'clear_payables', 'get_pdc_tracker', 'save_pdc_amount', 'save_pdc_item', 'save_pdc_bulk', 'set_pdc_paid', 'manage_pdc_item', // Payables: each action still checks Sidebar access
@@ -183,7 +183,7 @@ const STAFF_EDITABLE_FIELDS = ['payment_date', 'check_ref', 'paid_amount'];
 const EXECUTIVE_ACTIONS = new Set([
   'get_exec_dashboard', 'get_summary', 'get_companies', 'get_aging', 'get_past_due', 'get_settings',
   'get_monthly_report', 'get_ledger', 'inline_update_ledger', 'quick_add_ledger', 'set_tax_off', 'delete_ledger',
-  'get_payments', 'add_payment', 'update_payment', 'delete_payment', 'add_payment_proof', 'delete_payment_proof', 'get_payment_proof',
+  'get_payments', 'add_payment', 'update_payment', 'set_payment_tax', 'delete_payment', 'add_payment_proof', 'delete_payment_proof', 'get_payment_proof',
   'get_users', 'create_user', 'update_user', 'delete_user', 'get_audit', 'get_deleted', 'restore_deleted',
   'get_branch_sites', 'save_branch_sites', 'get_nav_access', 'save_nav_access', 'change_user_role', 'save_user_modules',
   'get_payables', 'save_payable', 'get_main_fund', 'get_main_day', 'save_main_fund', 'get_cash_position', 'save_cash_position', 'save_account_titles', 'add_payables_bulk', 'set_payable_status', 'set_payable_release', 'clear_released_payable', 'delete_payable', 'clear_payables', 'get_pdc_tracker', 'save_pdc_amount', 'save_pdc_item', 'save_pdc_bulk', 'set_pdc_paid', 'manage_pdc_item',
@@ -382,8 +382,10 @@ async function mirrorRowToPayments(id) {
     if (paid <= 0.009 && !row.payment_date && !row.check_ref) {
       await exec('DELETE FROM ledger_payments WHERE id = ?', [pays[0].id]);
     } else {
+      // A changed Paid amount starts the tax over (Auto). An unchanged one keeps the payment's saved tax, including a manual one.
+      const same = Math.abs(toFloat((await one('SELECT amount FROM ledger_payments WHERE id = ?', [pays[0].id]))?.amount) - paid) < 0.005;
       await exec(
-        `UPDATE ledger_payments SET amount = ?, net_amount = NULL, tax_amount = 0, payment_date = ?, check_ref = ?, check_date = ?, payment_method = ?,
+        `UPDATE ledger_payments SET amount = ?, ${same ? '' : 'net_amount = NULL, tax_amount = 0, tax_manual = FALSE,'} payment_date = ?, check_ref = ?, check_date = ?, payment_method = ?,
                 payment_method_bank = ?, payment_method_other = ? WHERE id = ?`,
         [paid, row.payment_date, row.check_ref, row.check_date, row.payment_method, row.payment_method_bank, row.payment_method_other, pays[0].id]);
     }
@@ -1362,6 +1364,12 @@ const actions = {
       r.pay_base = pt ? pt.b : 0; // the part of the SOA they cover after deductions
     }
     for (const r of entries) r.payment_count = payCounts.get(String(r.id)) || 0;
+    // entries whose payment has a Tax W/H typed by the user (the Ledger shows a "manual" tag)
+    const manualTax = new Set();
+    if (paymentsOn && entries.length) {
+      (await all('SELECT DISTINCT ledger_entry_id FROM ledger_payments WHERE tax_manual')).forEach((x) => manualTax.add(String(x.ledger_entry_id)));
+    }
+    for (const r of entries) r.pay_manual = manualTax.has(String(r.id));
     // proof of payment files of each row (names only; the file itself opens through get_payment_proof)
     for (const r of entries) r.proofs = [];
     if (paymentsOn && entries.length) {
@@ -1523,6 +1531,34 @@ const actions = {
     const newId = toInt(await scalar('SELECT id FROM ledger_payments WHERE ledger_entry_id = ? ORDER BY id DESC LIMIT 1', [id]));
     const row = await syncRowFromPayments(id);
     return { ok: true, row, payment_id: newId, data: await paymentsReply(id) };
+  },
+
+  // Type the Tax W/H of an entry that has ONE payment straight in the Ledger (tax = null / empty: back to Auto).
+  // With two or more payments the tax is set on each payment in the payments window.
+  async set_payment_tax(input, auth) {
+    const id = toInt(input.ledger_entry_id);
+    const cid = await scalar('SELECT company_id FROM ledger_entries WHERE id = ?', [id]);
+    if (!cid) jsonExit({ ok: false, error: 'Entry not found.' }, 404);
+    await requireCompanyAccess(auth, toInt(cid));
+    if (!(await paymentsEnabled())) jsonExit({ ok: false, error: 'Payments are not set up yet.' }, 400);
+    const manual = !(input.tax === null || input.tax === undefined || trim(String(input.tax)) === '');
+    const typed = manual ? Math.max(0, round(toFloat(input.tax), 2)) : 0;
+    let pays = await all('SELECT * FROM ledger_payments WHERE ledger_entry_id = ?', [id]);
+    if (pays.length === 0) { // Paid typed straight in the row: it becomes the payment first
+      await mirrorRowToPayments(id);
+      pays = await all('SELECT * FROM ledger_payments WHERE ledger_entry_id = ?', [id]);
+    }
+    if (pays.length === 0) jsonExit({ ok: false, error: 'Enter the Paid amount first. Tax W/H is withheld on what was paid.' }, 400);
+    if (pays.length > 1) jsonExit({ ok: false, error: 'This entry has more than one payment. Open its payments (the × button) and set the tax on each payment.' }, 400);
+    const pay = pays[0];
+    const math = await paymentMath(id, {
+      amount: toFloat(pay.amount), pe_amount: toFloat(pay.pe_amount), ca_amount: toFloat(pay.ca_amount), dc_amount: toFloat(pay.dc_amount),
+      pay_tax: true, recv: true, tax_manual: manual, manual_tax: typed,
+    });
+    await exec('UPDATE ledger_payments SET amount = ?, tax_amount = ?, net_amount = ?, tax_manual = ? WHERE id = ?', [math.received, math.tax, math.net, manual, pay.id]);
+    const row = await syncRowFromPayments(id);
+    const now = await one('SELECT tax_withheld FROM ledger_entries WHERE id = ?', [id]);
+    return { ok: true, row: { ...row, tax_withheld: toFloat(now?.tax_withheld), pay_manual: manual } };
   },
 
   // Proof of payment: attach / remove a photo or PDF on one payment (opened with get_payment_proof)

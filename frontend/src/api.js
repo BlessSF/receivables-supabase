@@ -74,6 +74,7 @@ export const api = {
   inlineUpdateLedger: (id, field, value, allowShared) => call('inline_update_ledger', { method: 'POST', body: { id, field, value, allow_shared: allowShared ? 1 : 0 } }),
   getPayments: (ledgerEntryId) => call('get_payments', { params: { ledger_entry_id: ledgerEntryId } }),
   addPayment: (ledgerEntryId, body) => call('add_payment', { method: 'POST', body: { ...body, ledger_entry_id: ledgerEntryId } }),
+  setPaymentTax: (ledgerEntryId, tax) => call('set_payment_tax', { method: 'POST', body: { ledger_entry_id: ledgerEntryId, tax } }),
   updatePayment: (id, body) => call('update_payment', { method: 'POST', body: { ...body, id } }),
   deletePayment: (id) => call('delete_payment', { method: 'POST', body: { id } }),
   addPaymentProof: (paymentId, fileName, data) => call('add_payment_proof', { method: 'POST', body: { payment_id: paymentId, file_name: fileName, data } }),

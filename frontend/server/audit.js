@@ -189,6 +189,11 @@ const RULES = {
     before: async (i) => ledgerWho(num(i.ledger_entry_id)),
     text: (i, o, b) => `Added payment ${peso(i.amount)}${i.payment_date ? ` dated ${i.payment_date}` : ''}${i.check_ref ? ` · ref ${i.check_ref}` : ''} · ${b}`,
   },
+  set_payment_tax: {
+    area: 'Ledger', kind: 'edit',
+    before: async (i) => ledgerWho(num(i.ledger_entry_id)),
+    text: (i, o, b) => `${i.tax === null || i.tax === undefined || String(i.tax).trim() === '' ? 'Tax W/H set back to Auto' : `Tax W/H typed manually: ${peso(i.tax)}`} · ${b || ''}`,
+  },
   update_payment: {
     area: 'Ledger', kind: 'edit',
     before: async (i) => {
