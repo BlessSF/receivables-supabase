@@ -879,16 +879,16 @@ export default function Ledger() {
                             ) : (r.payment_count <= 1 && (Number(r.paid_amount) || 0) > 0.009 && !taxSel) ? (
                               <>
                                 <button type="button" className="tax-amt" disabled={taxBusy} style={{ background: 'none', border: 0, padding: 0, font: 'inherit', color: 'inherit', cursor: 'text', textDecoration: 'inherit' }}
-                                  title="Click to type the Tax W/H by hand" onClick={(ev) => { ev.stopPropagation(); setTaxEdit({ id: r.id, value: String(Number(r.tax_withheld || 0).toFixed(2)) }); }}>{money(r.tax_withheld)}</button>
+                                  title={r.pay_manual ? `Total Tax W/H: ${peso(r.tax_withheld)} · Manually edited. Click to change it.` : 'Click to type the Tax W/H by hand'} onClick={(ev) => { ev.stopPropagation(); setTaxEdit({ id: r.id, value: String(Number(r.tax_withheld || 0).toFixed(2)) }); }}>{money(r.tax_withheld)}</button>
                                 {r.pay_manual && (
-                                  <button type="button" className="tax-off-tag" disabled={taxBusy} style={{ cursor: 'pointer', margin: 0, border: 0, fontSize: 9, lineHeight: '14px', padding: '0 4px', whiteSpace: 'nowrap' }} title={`Manual: Tax W/H typed by hand (${peso(r.pay_manual_total)}). Click to go back to Auto.`}
+                                  <button type="button" className="tax-off-tag" disabled={taxBusy} style={{ cursor: 'pointer', margin: 0, border: 0, fontSize: 9, lineHeight: '14px', padding: '0 4px', whiteSpace: 'nowrap' }} title={`Total Tax W/H: ${peso(r.tax_withheld)} · Manually edited${Math.abs(Number(r.pay_manual_total) - Number(r.tax_withheld)) > 0.005 ? ` (typed part: ${peso(r.pay_manual_total)})` : ''}. Click to go back to Auto.`}
                                     onClick={(ev) => { ev.stopPropagation(); saveManualTax(r, ''); }}>M</button>
                                 )}
                               </>
                             ) : (
                               <>
-                                <span className="tax-amt" title={r.payment_count > 1 ? `Total Tax W/H of ${r.payment_count} payments. Set the tax on each payment with the × button.` : undefined}>{money(r.tax_withheld)}</span>
-                                {r.pay_manual && <span className="tax-off-tag" style={{ margin: 0, fontSize: 9, lineHeight: '14px', padding: '0 4px', whiteSpace: 'nowrap' }} title={`Manual: Tax W/H typed by hand on a payment (${peso(r.pay_manual_total)})`}>M</span>}
+                                <span className="tax-amt" title={r.payment_count > 1 ? `Total Tax W/H of ${r.payment_count} payments: ${peso(r.tax_withheld)}${r.pay_manual ? ` · Manually edited (typed part: ${peso(r.pay_manual_total)})` : ''}. Set the tax on each payment with the × button.` : undefined}>{money(r.tax_withheld)}</span>
+                                {r.pay_manual && <span className="tax-off-tag" style={{ margin: 0, fontSize: 9, lineHeight: '14px', padding: '0 4px', whiteSpace: 'nowrap' }} title={`Total Tax W/H: ${peso(r.tax_withheld)} · Manually edited on a payment (typed part: ${peso(r.pay_manual_total)})`}>M</span>}
                                 {r.payment_count > 1 && <span style={{ flexBasis: '100%', textAlign: 'right', fontSize: 10, color: 'var(--slate)' }}>total of {r.payment_count} payments{r.pay_manual ? ` · manual ${money(r.pay_manual_total)}` : ''}</span>}
                               </>
                             )}
