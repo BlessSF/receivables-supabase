@@ -1365,11 +1365,11 @@ const actions = {
     }
     for (const r of entries) r.payment_count = payCounts.get(String(r.id)) || 0;
     // entries whose payment has a Tax W/H typed by the user (the Ledger shows a "manual" tag)
-    const manualTax = new Set();
+    const manualTax = new Map();
     if (paymentsOn && entries.length) {
-      (await all('SELECT DISTINCT ledger_entry_id FROM ledger_payments WHERE tax_manual')).forEach((x) => manualTax.add(String(x.ledger_entry_id)));
+      (await all('SELECT ledger_entry_id, COALESCE(SUM(tax_amount), 0) AS t FROM ledger_payments WHERE tax_manual GROUP BY ledger_entry_id')).forEach((x) => manualTax.set(String(x.ledger_entry_id), round(toFloat(x.t), 2)));
     }
-    for (const r of entries) r.pay_manual = manualTax.has(String(r.id));
+    for (const r of entries) { r.pay_manual = manualTax.has(String(r.id)); r.pay_manual_total = manualTax.get(String(r.id)) || 0; }
     // proof of payment files of each row (names only; the file itself opens through get_payment_proof)
     for (const r of entries) r.proofs = [];
     if (paymentsOn && entries.length) {
@@ -1558,7 +1558,7 @@ const actions = {
     await exec('UPDATE ledger_payments SET amount = ?, tax_amount = ?, net_amount = ?, tax_manual = ? WHERE id = ?', [math.received, math.tax, math.net, manual, pay.id]);
     const row = await syncRowFromPayments(id);
     const now = await one('SELECT tax_withheld FROM ledger_entries WHERE id = ?', [id]);
-    return { ok: true, row: { ...row, tax_withheld: toFloat(now?.tax_withheld), pay_manual: manual } };
+    return { ok: true, row: { ...row, tax_withheld: toFloat(now?.tax_withheld), pay_manual: manual, pay_manual_total: manual ? math.tax : 0 } };
   },
 
   // Proof of payment: attach / remove a photo or PDF on one payment (opened with get_payment_proof)
