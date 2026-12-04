@@ -33,16 +33,16 @@ const sum = (rows, key) => rows.reduce((t, r) => t + toFloat(r[key]), 0);
 
 // Sidebar pages a role may be given (Settings > Users > Sidebar access). Admin always sees everything.
 // A role can only be switched on/off inside its own list; pages outside it stay closed for that role.
-const NAV_PAGES = ['/', '/summary', '/reports-by-month', '/companies', '/hmos', '/company-charges', '/billing', '/ledger', '/discounts', '/aging', '/past-due', '/soa-tracker', '/monitoring',
+const NAV_PAGES = ['/', '/summary', '/reports-by-month', '/companies', '/hmos', '/company-charges', '/billing', '/ledger', '/discounts', '/deductions', '/aging', '/past-due', '/soa-tracker', '/monitoring',
   '/payables/cash-position', '/payables/main', '/payables/running', '/payables/pdc', '/payables/record', '/payables/titles', '/combined'];
 // '/combined' (HMO across both branches) is only for Admin and Accounting.
 const NAV_NO_COMBINED = NAV_PAGES.filter((p) => p !== '/combined');
 // Payables pages start switched OFF for every role except Admin until Admin / Executive ticks them.
-const NAV_DEFAULT_OFF = NAV_PAGES.filter((p) => p.startsWith('/payables') || p === '/discounts'); // Discounts: Admin ticks it per role (Users > Sidebar access)
+const NAV_DEFAULT_OFF = NAV_PAGES.filter((p) => p.startsWith('/payables') || p === '/discounts' || p === '/deductions'); // Discounts / Deductions: Admin ticks it per role (Users > Sidebar access)
 // Every role can be given every page. NAV_DEFAULT is what a role has until Admin / Executive changes it.
 const NAV_BASE = { accounting: NAV_PAGES, branch: NAV_NO_COMBINED, staff: NAV_NO_COMBINED, executive: NAV_NO_COMBINED };
 const NAV_DEFAULT = {
-  accounting: NAV_PAGES.filter((p) => !NAV_DEFAULT_OFF.includes(p) || p === '/discounts'),
+  accounting: NAV_PAGES.filter((p) => !NAV_DEFAULT_OFF.includes(p) || p === '/discounts' || p === '/deductions'),
   branch: NAV_NO_COMBINED.filter((p) => !NAV_DEFAULT_OFF.includes(p)),
   staff: ['/', '/reports-by-month', '/companies', '/hmos', '/company-charges', '/billing', '/ledger'],
   executive: ['/', '/summary', '/past-due', '/aging', '/reports-by-month', '/ledger', '/payables/cash-position'],
@@ -58,6 +58,7 @@ const NAV_PAGE_ACTIONS = {
   '/billing': ['get_billing', 'save_billing', 'parse_soa', 'post_billing', 'get_settings', 'get_companies'],
   '/ledger': ['get_ledger', 'inline_update_ledger', 'get_companies', 'get_payments', 'add_payment', 'update_payment', 'delete_payment', 'add_payment_proof', 'delete_payment_proof', 'get_payment_proof'],
   '/discounts': ['get_discounts', 'get_companies'],
+  '/deductions': ['get_deductions', 'get_companies'],
   '/aging': ['get_aging', 'get_companies'],
   '/past-due': ['get_past_due', 'get_companies'],
   '/soa-tracker': ['get_soa_tracker', 'soa_generate', 'soa_update_entry', 'soa_delete', 'soa_check', 'get_companies'],
@@ -2251,6 +2252,63 @@ const actions = {
         entries: list.sort((a, b) => (a.date < b.date ? 1 : -1)),
       },
     };
+  },
+
+  // Deductions Report: Discount + Provider Excess + Concern Amount of the ledger, per HMO / Company Charge and per day, month or year.
+  // Date basis: the entry's billing date (default, like Reports by Month) or its payment date (billing date while nothing is paid yet).
+  async get_deductions(input, auth) {
+    const [bw, bp] = branchWhere(auth, 'c');
+    const rows = await all(
+      `SELECT l.id, l.company_id, l.soa_number, l.disc_amount, l.provider_excess, l.concern_amount, l.payment_date, l.billing_date, c.name AS company_name, c.account_type
+       FROM ledger_entries l JOIN companies c ON c.id = l.company_id
+       WHERE (l.disc_amount > 0.004 OR l.provider_excess > 0.004 OR l.concern_amount > 0.004) ${bw}`, bp);
+    const iso = (v) => {
+      const t = trim(v ?? '');
+      if (/^\d{4}-\d{2}-\d{2}/.test(t)) return t.slice(0, 10);
+      const d = t ? new Date(t) : null;
+      return d && !Number.isNaN(d.getTime()) ? `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` : '';
+    };
+    const from = iso(input.from), to = iso(input.to);
+    const group = ['day', 'month', 'year'].includes(input.group) ? input.group : 'month';
+    const basis = input.basis === 'payment' ? 'payment' : 'billing';
+    const companyId = toInt(input.company_id);
+    const zero = () => ({ disc: 0, excess: 0, concern: 0, total: 0 });
+    const add = (t, r) => {
+      t.disc = round(t.disc + r.disc, 2); t.excess = round(t.excess + r.excess, 2); t.concern = round(t.concern + r.concern, 2);
+      t.total = round(t.disc + t.excess + t.concern, 2);
+    };
+    const list = [];
+    for (const r of rows) {
+      const d = basis === 'payment' ? (iso(r.payment_date) || iso(r.billing_date)) : iso(r.billing_date);
+      if (from && (!d || d < from)) continue;
+      if (to && (!d || d > to)) continue;
+      if (companyId && toInt(r.company_id) !== companyId) continue;
+      list.push({ company_id: toInt(r.company_id), company_name: r.company_name, charge: r.account_type === 'CHARGE', date: d,
+        disc: toFloat(r.disc_amount), excess: toFloat(r.provider_excess), concern: toFloat(r.concern_amount) });
+    }
+    const byCompany = new Map();
+    const bySeries = new Map();
+    const grand = zero(); const hmoT = zero(); const chargeT = zero();
+    for (const r of list) {
+      const k = String(r.company_id);
+      const cur = byCompany.get(k) || { id: r.company_id, name: r.company_name, charge: r.charge, entries: 0, ...zero() };
+      add(cur, r); cur.entries += 1; byCompany.set(k, cur);
+      const key = r.date ? (group === 'year' ? r.date.slice(0, 4) : group === 'month' ? r.date.slice(0, 7) : r.date) : 'No date';
+      const ser = bySeries.get(key) || zero(); add(ser, r); bySeries.set(key, ser);
+      add(grand, r); add(r.charge ? chargeT : hmoT, r);
+    }
+    // every HMO / company charge is listed, the ones without a deduction with 0
+    const allCo = await all(`SELECT c.id, c.name, c.account_type FROM companies c WHERE 1=1 ${bw}`, bp);
+    for (const co of allCo) {
+      const k = String(co.id);
+      if (byCompany.has(k)) continue;
+      if (companyId && toInt(co.id) !== companyId) continue;
+      byCompany.set(k, { id: toInt(co.id), name: co.name, charge: co.account_type === 'CHARGE', entries: 0, ...zero() });
+    }
+    const cs = [...byCompany.values()].sort((a, b) => (b.total - a.total) || String(a.name).localeCompare(String(b.name)));
+    const series = [...bySeries.entries()].map(([key, t]) => ({ key, ...t })).sort((a, b) => (a.key < b.key ? 1 : -1));
+    return { ok: true, data: { group, basis, count: list.length, total: grand, hmo_total: hmoT, charge_total: chargeT,
+      hmos: cs.filter((x) => !x.charge), charges: cs.filter((x) => x.charge), series } };
   },
 
   async get_past_due(input, auth) {

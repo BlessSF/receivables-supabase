@@ -121,6 +121,7 @@ export const api = {
   getCombinedHmo: (name, from, to) => call('get_combined_hmo', { params: { name, from: from || '', to: to || '' } }),
   getMonthlyReport: (params) => call('get_monthly_report', { params }),
   getDiscounts: (params) => call('get_discounts', { params }),
+  getDeductions: (params) => call('get_deductions', { params }),
 
   // soa tracker
   getSoaTracker: (prefix) => call('get_soa_tracker', { params: { prefix } }),

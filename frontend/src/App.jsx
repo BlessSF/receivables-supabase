@@ -13,6 +13,7 @@ const loaders = {
   Companies: () => import('./pages/Companies'),
   Ledger: () => import('./pages/Ledger'),
   Discounts: () => import('./pages/Discounts'),
+  Deductions: () => import('./pages/Deductions'),
   Billing: () => import('./pages/Billing'),
   Hmos: () => import('./pages/Hmos'),
   CompanyCharges: () => import('./pages/CompanyCharges'),
@@ -46,6 +47,7 @@ const Summary = lazy(loaders.Summary);
 const Companies = lazy(loaders.Companies);
 const Ledger = lazy(loaders.Ledger);
 const Discounts = lazy(loaders.Discounts);
+const Deductions = lazy(loaders.Deductions);
 const Billing = lazy(loaders.Billing);
 const Hmos = lazy(loaders.Hmos);
 const CompanyCharges = lazy(loaders.CompanyCharges);
@@ -100,6 +102,7 @@ function GateInner({ maint, recheck }) {
     <Route key="billing" path="/billing" element={g('/billing', <Billing />)} />,
     <Route key="ledger" path="/ledger" element={g('/ledger', <Ledger />)} />,
     <Route key="discounts" path="/discounts" element={g('/discounts', <Discounts />)} />,
+    <Route key="deductions" path="/deductions" element={g('/deductions', <Deductions />)} />,
     <Route key="aging" path="/aging" element={g('/aging', <Aging />)} />,
     <Route key="pastdue" path="/past-due" element={g('/past-due', <PastDue />)} />,
     <Route key="combined" path="/combined" element={g('/combined', <Combined />)} />,
@@ -170,6 +173,7 @@ function GateInner({ maint, recheck }) {
         <Route path="/billing" element={g("/billing", <Billing />)} />
         <Route path="/ledger" element={g("/ledger", <Ledger />)} />
         <Route path="/discounts" element={g("/discounts", <Discounts />)} />
+        <Route path="/deductions" element={g("/deductions", <Deductions />)} />
         <Route path="/aging" element={g("/aging", <Aging />)} />
         <Route path="/past-due" element={g("/past-due", <PastDue />)} />
         <Route path="/combined" element={g("/combined", <Combined />)} />

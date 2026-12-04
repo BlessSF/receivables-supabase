@@ -28,6 +28,7 @@ const NAV_GROUPS = [
       { to: '/billing', label: 'Billing', Icon: IconReceipt },
       { to: '/ledger', label: 'Ledger', Icon: IconTable },
       { to: '/discounts', label: 'Discounts', Icon: IconCoins },
+      { to: '/deductions', label: 'Deductions Report', Icon: IconList },
     ],
   },
   {
@@ -96,6 +97,7 @@ const STAFF_NAV_GROUPS = [
       { to: '/billing', label: 'Billing', Icon: IconReceipt },
       { to: '/ledger', label: 'Ledger', Icon: IconTable },
       { to: '/discounts', label: 'Discounts', Icon: IconCoins },
+      { to: '/deductions', label: 'Deductions Report', Icon: IconList },
     ],
   },
 ];
@@ -121,6 +123,7 @@ const EXEC_NAV_GROUPS = [
     items: [
       { to: '/ledger', label: 'Ledger', Icon: IconTable },
       { to: '/discounts', label: 'Discounts', Icon: IconCoins },
+      { to: '/deductions', label: 'Deductions Report', Icon: IconList },
     ],
   },
   {
