@@ -151,6 +151,15 @@ function EvolutionChart({ items, selected, onSelect, label, show }) {
   );
 }
 
+// "See why" window with two lists side by side: compact, single-line rows so it reads well at 100% zoom as well as zoomed out
+const WHY_TWO_CSS = `
+.why-two .why-wrap { max-height: clamp(170px, calc(100vh - 380px), 560px); }
+.why-two .data-table { font-size: 12.5px; }
+.why-two .data-table th { font-size: 11px; padding: 7px 10px; white-space: nowrap; }
+.why-two .data-table td { padding: 6px 10px; white-space: nowrap; line-height: 1.3; }
+.why-two .data-table td.co { max-width: 180px; overflow: hidden; text-overflow: ellipsis; }
+`;
+
 export default function Dashboard() {
   const { user } = useAuth();
   const navigate = useNavigate();
@@ -730,15 +739,15 @@ export default function Dashboard() {
         const pastTotal = data.due_in?.before || 0;
         const combinedTotal = (data.due_in?.total || 0) + pastTotal;
         const combinedCount = (data.due_in?.count || 0) + (data.due_in?.before_count || 0);
-        const boxStyle = { flex: '1 1 180px', border: '1px solid #e2e8f0', borderRadius: 10, padding: '10px 14px', background: '#f8fafc' };
+        const boxStyle = { flex: '1 1 180px', border: '1px solid #e2e8f0', borderRadius: 10, padding: '8px 14px', background: '#f8fafc' };
         const boxLbl = { fontSize: 11, textTransform: 'uppercase', letterSpacing: '.04em', color: '#64748b', fontWeight: 600 };
-        const boxVal = { fontSize: 20, fontWeight: 700, marginTop: 2 };
+        const boxVal = { fontSize: 18, fontWeight: 700, marginTop: 2 };
         const colTitle = { fontWeight: 700, margin: '0 0 6px' };
         // totals stay visible at the bottom of each scrolling list
         const stickyFoot = { position: 'sticky', bottom: 0, zIndex: 2, background: '#f1f5f9', borderTop: '2px solid #0f172a', fontWeight: 800 };
         return (
           <div className="pm-backdrop" onMouseDown={(ev) => { if (ev.target === ev.currentTarget) close(); }}>
-            <div className="pm-card why-card" role="dialog" aria-modal="true" aria-label={K.title} style={showCombined ? { width: 'min(1500px, 96vw)', maxWidth: '96vw' } : undefined}>
+            <div className="pm-card why-card" role="dialog" aria-modal="true" aria-label={K.title} style={showCombined ? { width: 'min(1400px, 96vw)', maxWidth: '96vw', maxHeight: '94vh', overflowY: 'auto' } : undefined}>
               <div className="pm-head">
                 <div>
                   <h2>{K.title}</h2>
@@ -748,22 +757,24 @@ export default function Dashboard() {
               </div>
               {showCombined && (
                 <>
-                  <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', margin: '4px 0 12px' }}>
+                  <style>{WHY_TWO_CSS}</style>
+                  <div className="why-two" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+                  <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', margin: 0 }}>
                     <div style={boxStyle}><div style={boxLbl}>Already past due ({pastList.length} {pastList.length === 1 ? 'entry' : 'entries'})</div><div style={{ ...boxVal, color: '#b45309' }}>{peso(pastTotal)}</div></div>
                     <div style={boxStyle}><div style={boxLbl}>Due {periodName} ({K.count} {K.count === 1 ? 'entry' : 'entries'})</div><div style={{ ...boxVal, color: '#1d4ed8' }}>{peso(K.total)}</div></div>
                     <div style={{ ...boxStyle, background: '#0f172a', borderColor: '#0f172a' }}><div style={{ ...boxLbl, color: '#94a3b8' }}>Total due now ({combinedCount} entries)</div><div style={{ ...boxVal, color: '#fff' }}>{peso(combinedTotal)}</div></div>
                   </div>
-                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(560px, 1fr))', gap: 16, alignItems: 'start' }}>
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(520px, 1fr))', gap: 16, alignItems: 'start' }}>
                     <div>
                       <div style={colTitle}>Already past due (before {periodName})</div>
-                      <div className="table-wrap why-wrap" style={{ maxHeight: '44vh' }}>
-                        <table className="data-table" style={{ fontSize: 12.5 }}>
+                      <div className="table-wrap why-wrap">
+                        <table className="data-table">
                           <thead><tr><th>Company</th><th>SOA #</th><th>Covered period</th><th>Due date</th><th className="text-right">Days late</th><th className="text-right">Balance</th></tr></thead>
                           <tbody>
                             {pastList.length === 0 && <tr><td colSpan={6} className="empty-state">Nothing here.</td></tr>}
                             {pastList.map((r) => (
                               <tr key={`pd-${r.id}`} className="clickable-row" title="Open this entry in the Ledger" onClick={() => navigate(`/ledger?company_id=${r.company_id}&entry=${r.id}`)}>
-                                <td style={{ fontWeight: 600 }}>{r.company_name}</td>
+                                <td className="co" title={r.company_name} style={{ fontWeight: 600 }}>{r.company_name}</td>
                                 <td style={{ whiteSpace: 'nowrap' }}>{r.soa_number || '—'}</td>
                                 <td>{coveredLabel(r.period_from, r.period_to) || '—'}</td>
                                 <td title={r.basis}>{fdate(r.due_date)}</td>
@@ -778,14 +789,14 @@ export default function Dashboard() {
                     </div>
                     <div>
                       <div style={colTitle}>Due in {periodName}</div>
-                      <div className="table-wrap why-wrap" style={{ maxHeight: '44vh' }}>
-                        <table className="data-table" style={{ fontSize: 12.5 }}>
+                      <div className="table-wrap why-wrap">
+                        <table className="data-table">
                           <thead><tr><th>Company</th><th>SOA #</th><th>Covered period</th><th>Due date</th><th className="text-right">Balance</th></tr></thead>
                           <tbody>
                             {list.length === 0 && <tr><td colSpan={5} className="empty-state">Nothing here.</td></tr>}
                             {list.map((r, i) => (
                               <tr key={`du-${r.id}-${i}`} className="clickable-row" title="Open this entry in the Ledger" onClick={() => navigate(`/ledger?company_id=${r.company_id}&entry=${r.id}`)}>
-                                <td style={{ fontWeight: 600 }}>{r.company_name}</td>
+                                <td className="co" title={r.company_name} style={{ fontWeight: 600 }}>{r.company_name}</td>
                                 <td style={{ whiteSpace: 'nowrap' }}>{r.soa_number || '—'}</td>
                                 <td>{coveredLabel(r.period_from, r.period_to) || '—'}</td>
                                 <td title={r.basis}>{fdate(r.due_date)}</td>
@@ -798,8 +809,9 @@ export default function Dashboard() {
                       </div>
                     </div>
                   </div>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 12, padding: '10px 14px', borderRadius: 10, background: '#0f172a', color: '#fff', fontWeight: 800 }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', margin: 0, padding: '9px 14px', borderRadius: 10, background: '#0f172a', color: '#fff', fontWeight: 800 }}>
                     <span>TOTAL DUE NOW (past due + due {periodName})</span><span className="num">{peso(combinedTotal)}</span>
+                  </div>
                   </div>
                 </>
               )}
