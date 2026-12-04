@@ -723,6 +723,16 @@ export default function Dashboard() {
         const sum = list.reduce((t, r) => t + K.field(r), 0);
         const cut = list.length < K.count ? K.count - list.length : 0;
         const close = () => setWhyKind(null);
+        // Due card only: also show what is already past due, and the combined "total due now" (the 7M figure)
+        const showCombined = whyKind === 'due' && (data.due_in?.before || 0) > 0.009;
+        const pastList = showCombined ? (data.past_due_list || []) : [];
+        const pastSum = pastList.reduce((t, r) => t + r.balance, 0);
+        const pastTotal = data.due_in?.before || 0;
+        const combinedTotal = (data.due_in?.total || 0) + pastTotal;
+        const combinedCount = (data.due_in?.count || 0) + (data.due_in?.before_count || 0);
+        const boxStyle = { flex: '1 1 180px', border: '1px solid #e2e8f0', borderRadius: 10, padding: '10px 14px', background: '#f8fafc' };
+        const boxLbl = { fontSize: 11, textTransform: 'uppercase', letterSpacing: '.04em', color: '#64748b', fontWeight: 600 };
+        const boxVal = { fontSize: 20, fontWeight: 700, marginTop: 2 };
         return (
           <div className="pm-backdrop" onMouseDown={(ev) => { if (ev.target === ev.currentTarget) close(); }}>
             <div className="pm-card why-card" role="dialog" aria-modal="true" aria-label={K.title}>
@@ -733,6 +743,14 @@ export default function Dashboard() {
                 </div>
                 <button type="button" className="btn btn-secondary btn-sm" onClick={close}>Close</button>
               </div>
+              {showCombined && (
+                <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', margin: '4px 0 12px' }}>
+                  <div style={boxStyle}><div style={boxLbl}>Already past due ({pastList.length} {pastList.length === 1 ? 'entry' : 'entries'})</div><div style={{ ...boxVal, color: '#b45309' }}>{peso(pastTotal)}</div></div>
+                  <div style={boxStyle}><div style={boxLbl}>Due {periodName} ({K.count} {K.count === 1 ? 'entry' : 'entries'})</div><div style={{ ...boxVal, color: '#1d4ed8' }}>{peso(K.total)}</div></div>
+                  <div style={{ ...boxStyle, background: '#0f172a', borderColor: '#0f172a' }}><div style={{ ...boxLbl, color: '#94a3b8' }}>Total due now ({combinedCount} entries)</div><div style={{ ...boxVal, color: '#fff' }}>{peso(combinedTotal)}</div></div>
+                </div>
+              )}
+              {showCombined && <div style={{ fontWeight: 700, margin: '6px 0' }}>Due in {periodName}</div>}
               <div className="table-wrap why-wrap">
                 <table className="data-table">
                   <thead><tr>{K.head.map((h, i) => <th key={h} className={i >= K.head.length - 1 || (whyKind === 'billed' && i >= 3) ? 'text-right' : ''}>{h}</th>)}</tr></thead>
@@ -747,6 +765,32 @@ export default function Dashboard() {
                   <tfoot><tr><td colSpan={K.head.length - 1}>{K.sum}{cut ? ` (first ${list.length} of ${K.count} shown)` : ''}</td><td className="text-right num">{peso(sum)}</td></tr></tfoot>
                 </table>
               </div>
+              {showCombined && (
+                <>
+                  <div style={{ fontWeight: 700, margin: '14px 0 6px' }}>Already past due (before {periodName}), included in the total</div>
+                  <div className="table-wrap why-wrap">
+                    <table className="data-table">
+                      <thead><tr><th>Company</th><th>SOA #</th><th>Covered period</th><th>Why it is past due</th><th className="text-right">Days past due</th><th className="text-right">Balance</th></tr></thead>
+                      <tbody>
+                        {pastList.map((r) => (
+                          <tr key={`pd-${r.id}`} className="clickable-row" title="Open this entry in the Ledger" onClick={() => navigate(`/ledger?company_id=${r.company_id}&entry=${r.id}`)}>
+                            <td style={{ fontWeight: 600 }}>{r.company_name}</td>
+                            <td style={{ whiteSpace: 'nowrap' }}>{r.soa_number || '—'}</td>
+                            <td style={{ whiteSpace: 'nowrap' }}>{coveredLabel(r.period_from, r.period_to) || '—'}</td>
+                            <td className="why-reason">Due {fdate(r.due_date)} ({r.basis}), still unpaid</td>
+                            <td className="text-right num">{r.days > 0 ? r.days : '—'}</td>
+                            <td className="text-right num" style={{ fontWeight: 700 }}>{peso(r.balance)}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                      <tfoot>
+                        <tr><td colSpan={5}>TOTAL PAST DUE</td><td className="text-right num">{peso(pastSum)}</td></tr>
+                        <tr><td colSpan={5} style={{ fontWeight: 800 }}>TOTAL DUE NOW (past due + due {periodName})</td><td className="text-right num" style={{ fontWeight: 800 }}>{peso(combinedTotal)}</td></tr>
+                      </tfoot>
+                    </table>
+                  </div>
+                </>
+              )}
             </div>
           </div>
         );
