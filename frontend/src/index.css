@@ -2584,3 +2584,29 @@ table:has(.xtra-cell) thead th:nth-child(10) { box-shadow: inset 1px 0 0 #cfdcd9
   .mobile-bar, .report-page .page-header, .report-page .report-filters, .report-page .report-chips, .report-page .col-picker { display: none !important; }
   .report-page .report-panel { margin-top: 0; }
 }
+
+/* Reports by Month: the heading that appears only on the printed page */
+.rep-print-head { display: none; }
+@media print {
+  .rep-print-head { display: block; margin: 0 0 10px; }
+  .rep-print-head .rph-top { display: flex; align-items: center; justify-content: space-between; gap: 18px; padding: 12px 18px; border-radius: 10px 10px 0 0; background: #0f1d3a; color: #fff; border-bottom: 4px solid var(--teal, #0f8f7a); }
+  .rep-print-head .rph-brand { display: flex; align-items: center; gap: 10px; min-width: 150px; }
+  .rep-print-head .rph-mark { display: inline-flex; align-items: center; justify-content: center; min-width: 38px; height: 38px; padding: 0 6px; border-radius: 9px; background: #0a1fd8; font-family: Georgia, 'Times New Roman', serif; font-size: 18px; font-weight: 700; }
+  .rep-print-head .rph-name { font-size: 14px; font-weight: 700; letter-spacing: .02em; }
+  .rep-print-head .rph-title { text-align: center; flex: 1; }
+  .rep-print-head .rph-title small { display: block; font-size: 10px; letter-spacing: .28em; color: #7dd3c0; font-weight: 700; }
+  .rep-print-head .rph-title h1 { margin: 2px 0 0; font-size: 26px; line-height: 1.1; color: #fff; font-family: Georgia, 'Times New Roman', serif; font-weight: 600; }
+  .rep-print-head .rph-meta { display: flex; flex-direction: column; gap: 4px; min-width: 190px; text-align: right; }
+  .rep-print-head .rph-meta small { font-size: 9px; letter-spacing: .16em; color: #9fb0cf; font-weight: 700; margin-right: 6px; }
+  .rep-print-head .rph-meta b { font-size: 12px; font-weight: 700; color: #fff; }
+  .rep-print-head .rph-tiles { display: flex; flex-wrap: wrap; gap: 8px; padding: 10px 0 6px; }
+  .rep-print-head .rph-tile { flex: 1 1 130px; padding: 6px 10px; border: 1px solid #d5dbe6; border-left-width: 5px; border-radius: 6px; background: #f8fafc; }
+  .rep-print-head .rph-tile small { display: block; font-size: 8.5px; letter-spacing: .08em; font-weight: 700; color: #475569; }
+  .rep-print-head .rph-tile b { display: block; margin-top: 1px; font-size: 14px; font-variant-numeric: tabular-nums; color: #0f172a; }
+  .rep-print-head .rph-red { border-left-color: #d81f2a; }
+  .rep-print-head .rph-blue { border-left-color: #1d4ed8; }
+  .rep-print-head .rph-grand { border-left-color: #0f1d3a; background: #0f1d3a; border-color: #0f1d3a; }
+  .rep-print-head .rph-grand small { color: #9fb0cf; }
+  .rep-print-head .rph-grand b { color: #fff; }
+  .rep-print-head .rph-note { font-size: 10px; color: #64748b; padding: 2px 2px 4px; }
+}

@@ -5,6 +5,7 @@ import { useAuth } from '../AuthContext';
 import { MONTHS, money, peso, isExecutive, reportLineVars } from '../utils';
 import PeriodText from '../PeriodText';
 import { IconExcel, IconPrinter } from '../icons';
+import { getBranding } from '../branding';
 
 // Same layout as the monthly Excel sheet:
 //   Company | OVERDUE | DUE FOR <month> | DUE FOR <next month>
@@ -249,6 +250,38 @@ export default function MonthlyReport() {
           {' '}because {data.no_period.count === 1 ? 'it has' : 'they have'} no Period Date{readOnly ? '.' : ' yet. Choose the month in the Ledger\u2019s Period Date column and they will appear here.'}
         </div>
       )}
+
+      {/* Printed page only: a proper heading above the table (hidden on screen) */}
+      {(() => {
+        const brand = getBranding(user);
+        const today = new Date().toLocaleDateString('en-PH', { year: 'numeric', month: 'long', day: 'numeric' });
+        const coverage = data.all_year
+          ? `Year ${data.all_year}: ${blocks.map((b) => (b.key === 'overdue' ? 'Past due' : shortName(b))).join(', ')}`
+          : (data.months > 1 ? `Past due + ${data.month_label} to ${data.last_label}` : `Past due + ${data.month_label}`);
+        const tileName = (b) => (b.key === 'overdue' ? 'PAST DUE' : b.title.replace(/^DUE FOR /, ''));
+        const shownTotal = blocks.reduce((a, b) => a + Number(dTotals[b.key] || 0), 0);
+        return (
+          <div className="rep-print-head" aria-hidden="true">
+            <div className="rph-top">
+              <div className="rph-brand"><span className="rph-mark">{brand.initial}</span><span className="rph-name">{brand.name}</span></div>
+              <div className="rph-title"><small>RECEIVABLES</small><h1>Reports by Month</h1></div>
+              <div className="rph-meta">
+                <div><small>AS OF</small><b>{today}</b></div>
+                <div><small>COVERS</small><b>{coverage}</b></div>
+              </div>
+            </div>
+            <div className="rph-tiles">
+              {blocks.map((b) => (
+                <div key={b.key} className={`rph-tile ${b.key === 'overdue' ? 'rph-red' : 'rph-blue'}`}><small>{tileName(b)}</small><b>{money(dTotals[b.key])}</b></div>
+              ))}
+              <div className="rph-tile rph-grand"><small>TOTAL REMAINING BALANCE</small><b>{money(shownTotal)}</b></div>
+            </div>
+            <div className="rph-note">
+              Unpaid entries only, grouped by company. {data.follow_billing_date ? 'An entry is due on its own Due Date, otherwise in the month of its Billing Date.' : `An entry is due on its own Due Date, otherwise ${terms === 0 ? 'in its billing month' : `${terms} month${terms === 1 ? '' : 's'} after its billing date`}.`} Past due means due before {data.all_year ? data.all_year : data.month_label}.
+            </div>
+          </div>
+        );
+      })()}
 
       <div className="panel report-panel">
         <div className="report-scroll table-wrap">
