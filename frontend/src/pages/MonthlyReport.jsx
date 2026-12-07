@@ -4,6 +4,7 @@ import { api } from '../api';
 import { useAuth } from '../AuthContext';
 import { MONTHS, money, peso, isExecutive, reportLineVars } from '../utils';
 import PeriodText from '../PeriodText';
+import { IconExcel, IconPrinter } from '../icons';
 
 // Same layout as the monthly Excel sheet:
 //   Company | OVERDUE | DUE FOR <month> | DUE FOR <next month>
@@ -162,8 +163,8 @@ export default function MonthlyReport() {
           </div>
         </div>
         <div className="report-actions" style={{ display: 'flex', gap: 8 }}>
-          <a className="btn btn-secondary" href={exportHref}>Export XLSX</a>
-          <button type="button" className="btn btn-secondary" onClick={() => window.print()}>Print</button>
+          <a className="btn btn-secondary rep-act rep-act-export" href={exportHref} title="Download this report as an Excel file (the months shown)"><IconExcel /><span>Export XLSX</span></a>
+          <button type="button" className="btn btn-secondary rep-act rep-act-print" onClick={() => window.print()} title="Print only the months shown"><IconPrinter /><span>Print</span></button>
         </div>
       </div>
 
