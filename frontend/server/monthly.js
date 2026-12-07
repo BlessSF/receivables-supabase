@@ -17,6 +17,7 @@ import { branchWhere, paymentTermsMonths, reportFollowBillingDate, reportLineLev
 
 export const DEFAULT_TERMS_MONTHS = 3; // used by the Dashboard / Summary due figures (unchanged)
 export const REPORT_DEFAULT_TERMS = 2; // the Reports by Month page and its Excel start on 2 months
+export const REPORT_DEFAULT_MONTHS = 2; // due-month columns shown after PAST DUE: this month + the next one (3 blocks in all); 1-12
 
 export { billingMonthKey };
 
@@ -27,13 +28,15 @@ export function readMonthlyParams(query, defaultTerms = REPORT_DEFAULT_TERMS) {
   const allYear = /^\d{4}-all$/.test(raw) ? Number(raw.slice(0, 4)) : null;
   const month = allYear ? `${allYear}-01` : /^\d{4}-(0[1-9]|1[0-2])$/.test(raw) ? raw : currentMonthKey();
   const terms = query.terms === undefined || query.terms === '' ? defaultTerms : toInt(query.terms);
-  return { month, terms: Math.max(0, Math.min(12, terms)), allYear };
+  const mRaw = query.months === undefined || query.months === '' ? REPORT_DEFAULT_MONTHS : toInt(query.months);
+  return { month, terms: Math.max(0, Math.min(12, terms)), allYear, months: Math.max(1, Math.min(12, mRaw || REPORT_DEFAULT_MONTHS)) };
 }
 
 export async function buildMonthlyReport(auth, query) {
   const defaultTerms = await paymentTermsMonths(); // Settings -> Payment terms
   const followBilling = await reportFollowBillingDate(); // Settings switch: due in the billing month (no terms added)
-  const { month, terms, allYear } = readMonthlyParams(query, defaultTerms);
+  const { month, terms, allYear, months } = readMonthlyParams(query, defaultTerms);
+  const monthIdx = (a, b) => (Number(b.slice(0, 4)) * 12 + Number(b.slice(5, 7))) - (Number(a.slice(0, 4)) * 12 + Number(a.slice(5, 7))); // months from a to b
   const next = allYear ? `${allYear + 1}-01` : addMonthsKey(month, 1); // All months: "next" = everything after that year
   const [bw, bp] = branchWhere(auth, 'c');
 
@@ -64,8 +67,11 @@ export async function buildMonthlyReport(auth, query) {
     ]
     : [
       { key: 'overdue', title: 'PAST DUE', total: 'PAST DUE TOTAL', cls: 'rep-red' },
-      { key: 'due1', title: `DUE FOR ${monthName(month).toUpperCase()} ${month.slice(0, 4)}`, total: `${monthName(month).toUpperCase()} DUE TOTAL:`, cls: 'rep-blue' },
-      { key: 'due2', title: `DUE FOR ${monthName(next).toUpperCase()} ${next.slice(0, 4)}`, total: `${monthName(next).toUpperCase()} DUE TOTAL:`, cls: 'rep-blue' },
+      // PAST DUE, then the chosen month and the following ones (default: this month + next; up to 12, they may run into next year)
+      ...Array.from({ length: months }, (_, i) => {
+        const k = addMonthsKey(month, i);
+        return { key: `due${i + 1}`, title: `DUE FOR ${monthName(k).toUpperCase()} ${k.slice(0, 4)}`, total: `${monthName(k).toUpperCase()} DUE TOTAL:`, cls: 'rep-blue' };
+      }),
     ];
   const emptyBlocks = () => Object.fromEntries(blockDefs.map((d) => [d.key, []]));
   const companies = new Map();
@@ -91,8 +97,7 @@ export async function buildMonthlyReport(auth, query) {
       else if (dueKey < next) block = `m${dueKey.slice(5, 7)}`; // its own month column, Jan - Dec
       else block = 'after';                            // due after the year
     } else if (dueKey < month) block = 'overdue';
-    else if (dueKey === month) block = 'due1';
-    else if (dueKey === next) block = 'due2';
+    else if (monthIdx(month, dueKey) < months) block = `due${monthIdx(month, dueKey) + 1}`;
     else { later.count++; later.total += balance; continue; }
 
     let c = companies.get(r.company_id);
@@ -118,7 +123,7 @@ export async function buildMonthlyReport(auth, query) {
 
   return {
     all_year: allYear, titles, block_defs: blockDefs,
-    month, next_month: next, terms, default_terms: defaultTerms, follow_billing_date: followBilling, line_level: await reportLineLevel(),
+    month, next_month: next, months, last_month: allYear ? `${allYear}-12` : addMonthsKey(month, months - 1), last_label: allYear ? `${allYear}` : monthLabel(addMonthsKey(month, months - 1)), terms, default_terms: defaultTerms, follow_billing_date: followBilling, line_level: await reportLineLevel(),
     month_name: monthName(month), month_label: monthLabel(month),
     next_name: monthName(next), next_label: monthLabel(next),
     companies: [...companies.values()],

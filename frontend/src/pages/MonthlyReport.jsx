@@ -59,6 +59,7 @@ export default function MonthlyReport() {
   const readOnly = isExecutive(user);
   const [month, setMonth] = useState(currentMonth);
   const [terms, setTerms] = useState(2);
+  const [ahead, setAhead] = useState(2); // due-month columns after PAST DUE (this month + the following ones); 2 = the usual three blocks
   const [data, setData] = useState(null);
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
@@ -95,12 +96,12 @@ export default function MonthlyReport() {
   useEffect(() => {
     let live = true;
     setBusy(true);
-    api.getMonthlyReport({ month, terms })
+    api.getMonthlyReport({ month, terms, months: ahead })
       .then((r) => { if (live) { setData(r.data); setErr(''); } })
       .catch((e) => { if (live) setErr(e.message); })
       .finally(() => { if (live) setBusy(false); });
     return () => { live = false; };
-  }, [month, terms]);
+  }, [month, terms, ahead]);
 
   const allMonths = month.endsWith('-all'); // "All months": the whole year in one report
   const [yy, mmRaw] = month.split('-');
@@ -143,7 +144,7 @@ export default function MonthlyReport() {
   const rowTotal = (c) => sumKeys.reduce((s2, k) => s2 + c[k].reduce((a, i) => a + Number(i.balance || 0), 0), 0);
   const grandTotal = sumKeys.reduce((s2, k) => s2 + Number(dTotals[k] || 0), 0);
   const toggle = (key) => setHidden((h) => { const n = new Set(h); if (n.has(key)) n.delete(key); else n.add(key); return n; });
-  const exportHref = `/export_xlsx.php?type=monthly&month=${month}&terms=${terms}${data.all_year && hidden.size ? `&cols=${blocks.map((b) => b.key).join(',')}` : ''}`;
+  const exportHref = `/export_xlsx.php?type=monthly&month=${month}&terms=${terms}&months=${ahead}${data.all_year && hidden.size ? `&cols=${blocks.map((b) => b.key).join(',')}` : ''}`;
   // With some months switched off, companies that have nothing in the remaining columns are left out
   const companies = data.all_year && hidden.size ? dCompanies.filter((c) => blocks.some((b) => c[b.key].length)) : dCompanies;
   const empty = companies.length === 0;
@@ -178,6 +179,13 @@ export default function MonthlyReport() {
             <label htmlFor="rep-terms">Payment terms</label>
             <select id="rep-terms" value={terms} disabled={!!data.follow_billing_date} title={data.follow_billing_date ? 'Not used: Reports by Month follows the Billing Date (Settings)' : undefined} onChange={(e) => setTerms(Number(e.target.value))}>
               {TERMS.map((t) => <option key={t} value={t}>{t === 0 ? 'Due in the billing month' : `Due ${t} month${t === 1 ? '' : 's'} after the billing date`}</option>)}
+            </select>
+          </div>
+          <div className="form-group">
+            <label htmlFor="rep-ahead">Months shown</label>
+            <select id="rep-ahead" value={ahead} disabled={allMonths} title={allMonths ? 'All months shows the whole year. Pick a single month to choose how many months follow it.' : 'How many due months to show after PAST DUE, starting with the month picked below'}
+              onChange={(e) => setAhead(Number(e.target.value))}>
+              {Array.from({ length: 12 }, (_, i) => i + 1).map((n) => <option key={n} value={n}>{n} month{n === 1 ? '' : 's'}{n === 2 ? ' (default)' : ''}</option>)}
             </select>
           </div>
           <div className="form-group"><label>&nbsp;</label>
@@ -243,7 +251,7 @@ export default function MonthlyReport() {
 
       <div className="panel report-panel">
         <div className="report-scroll table-wrap">
-          {blocks.length === 0 ? <div className="empty-state">Pick at least one month above to show.</div> : <table className={`report-table${data.all_year ? ' report-wide' : ''}`} style={reportLineVars(data.line_level)}>
+          {blocks.length === 0 ? <div className="empty-state">Pick at least one month above to show.</div> : <table className={`report-table${data.all_year || blocks.length > 3 ? ' report-wide' : ''}`} style={reportLineVars(data.line_level)}>
             <colgroup>
               <col className="rep-col-company" />
               {cols.map((b, i) => (
@@ -273,7 +281,7 @@ export default function MonthlyReport() {
             </thead>
             <tbody>
               {empty && (
-                <tr><td colSpan={cols.length * 4} className="empty-state">{data.all_year ? `Nothing unpaid is placed in ${data.all_year}.` : `Nothing is overdue or due in ${data.month_label} or ${data.next_label}.`}</td></tr>
+                <tr><td colSpan={cols.length * 4} className="empty-state">{data.all_year ? `Nothing unpaid is placed in ${data.all_year}.` : (data.months > 1 ? `Nothing is overdue or due from ${data.month_label} to ${data.last_label}.` : `Nothing is overdue or due in ${data.month_label}.`)}</td></tr>
               )}
               {companies.map((c) => {
                 const n = Math.max(1, ...blocks.map((b) => c[b.key].length));
@@ -316,7 +324,7 @@ export default function MonthlyReport() {
             </tfoot>
           </table>}
         </div>
-        {blocks.length > 0 && <StickyTotals cols={cols} totals={dTotals} grandTotal={grandTotal} watch={`${month}|${terms}|${cols.length}|${dCompanies.length}`} />}
+        {blocks.length > 0 && <StickyTotals cols={cols} totals={dTotals} grandTotal={grandTotal} watch={`${month}|${terms}|${ahead}|${cols.length}|${dCompanies.length}`} />}
         <div className="report-foot">
           <div>
             <div className="report-prepared-label">Prepared by</div>
@@ -324,7 +332,7 @@ export default function MonthlyReport() {
           </div>
           {!data.all_year && data.later.count > 0 && (
             <div className="report-later">
-              Not shown: {data.later.count} entr{data.later.count === 1 ? 'y' : 'ies'} ({peso(data.later.total)}) due after {data.next_label}.
+              Not shown: {data.later.count} entr{data.later.count === 1 ? 'y' : 'ies'} ({peso(data.later.total)}) due after {data.last_label}.
             </div>
           )}
         </div>
