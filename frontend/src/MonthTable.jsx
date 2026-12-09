@@ -1,5 +1,7 @@
 import { Fragment, useState } from 'react';
-import { peso, MONTHS, coveredLabel } from './utils';
+import { useNavigate } from 'react-router-dom';
+import { peso, MONTHS, coveredLabel, navAllowed } from './utils';
+import { useAuth } from './AuthContext';
 
 // The month an entry belongs to = the month of its actual Covered Period (its end date; the start date if
 // only that is known). Entries with no Covered Period are NOT guessed from the billing date: they are listed
@@ -43,6 +45,11 @@ const MT_CSS = `
 .month-table tr.mt-entry td:first-child { border-left: 8px solid var(--gbg); padding-left: 36px; }
 .month-table tr.mt-entry:hover td { background: #f7faf9; }
 .mt-co { font-weight: 700; color: #1b2a3a; font-size: 13px; }
+.mt-click { cursor: pointer; }
+.mt-click:hover td { background: #eef7f5 !important; }
+.mt-click:focus-visible { outline: 2px solid #0f7a6d; outline-offset: -2px; }
+.mt-go { margin-left: 10px; font-size: 11px; font-weight: 700; color: #0f7a6d; opacity: 0; transition: opacity .12s; }
+.mt-click:hover .mt-go, .mt-click:focus-visible .mt-go { opacity: 1; }
 .mt-meta { color: #667785; font-size: 11.5px; margin-top: 2px; }
 `;
 
@@ -73,6 +80,10 @@ function splitMonth(list) {
 export function MonthTable({ months, totalLabel, owedLabel }) {
   const total = sumMonths(months);
   const bold = { fontWeight: 700 };
+  const navigate = useNavigate();
+  const { user } = useAuth();
+  const canOpen = navAllowed(user, '/ledger'); // click an entry: opens that company's Ledger with the entry highlighted
+  const openEntry = (r) => navigate(`/ledger?company_id=${r.company_id}&entry=${r.id}`);
   const [open, setOpen] = useState(() => new Set());
   const toggle = (name) => setOpen((cur) => { const n = new Set(cur); if (n.has(name)) n.delete(name); else n.add(name); return n; });
   const openable = months.filter((m) => m.entries > 0).map((m) => m.name);
@@ -116,9 +127,14 @@ export function MonthTable({ months, totalLabel, owedLabel }) {
                     <td className="text-right num">{peso(g.owed)}</td>
                   </tr>
                   {g.items.map((r) => (
-                    <tr key={r.id} className="mt-entry" style={{ '--g': g.color, '--gbg': g.bg }}>
+                    <tr
+                      key={r.id}
+                      className={`mt-entry${canOpen ? ' mt-click' : ''}`}
+                      style={{ '--g': g.color, '--gbg': g.bg }}
+                      {...(canOpen ? { onClick: () => openEntry(r), tabIndex: 0, onKeyDown: (ev) => { if (ev.key === 'Enter') openEntry(r); }, title: 'Open this entry in the Ledger' } : {})}
+                    >
                       <td>
-                        <div className="mt-co">{r.company_name || '—'}</div>
+                        <div className="mt-co">{r.company_name || '—'}{canOpen && <span className="mt-go" aria-hidden="true">Open ledger ›</span>}</div>
                         <div className="mt-meta">{coveredLabel(r.period_from, r.period_to, r.period_date) || 'No covered period'}{r.soa_number ? ` · ${r.soa_number}` : ''}</div>
                       </td>
                       <td className="text-right num">1</td>
