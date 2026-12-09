@@ -31,11 +31,26 @@ export function buildMonths(list, year) {
 }
 export const sumMonths = (months) => months.reduce((a, m) => ({ entries: a.entries + m.entries, overdue: a.overdue + m.overdue, billed: a.billed + m.billed, paid: a.paid + m.paid, owed: a.owed + m.owed }), { entries: 0, overdue: 0, billed: 0, paid: 0, owed: 0 });
 
+const MT_CSS = `
+.mt-tools { display: flex; gap: 8px; justify-content: flex-end; margin: 0 0 10px; }
+.mt-tools button { height: 32px; padding: 0 14px; border: 1.5px solid #b9d3ce; background: #fff; color: #0d5a52; border-radius: 999px; font: inherit; font-size: 12.5px; font-weight: 700; cursor: pointer; transition: background .12s, transform .12s; }
+.mt-tools button:hover { background: #e3efed; transform: translateY(-1px); }
+.month-table tr.mt-group td { padding-top: 13px; padding-bottom: 13px; font-weight: 800; border-top: 2px solid #fff; color: #1b2a3a; background: var(--gbg); }
+.month-table tr.mt-group td:first-child { border-left: 8px solid var(--g); padding-left: 22px; }
+.mt-group-name { display: inline-flex; align-items: center; gap: 8px; text-transform: uppercase; letter-spacing: .08em; font-size: 12.5px; font-weight: 800; color: var(--g); }
+.mt-group-name i { font-style: normal; background: var(--g); color: #fff; border-radius: 999px; padding: 1px 9px; font-size: 11px; letter-spacing: 0; }
+.month-table tr.mt-entry td { background: #fff; font-size: 12.5px; border-bottom: 1px solid #edf1f0; }
+.month-table tr.mt-entry td:first-child { border-left: 8px solid var(--gbg); padding-left: 36px; }
+.month-table tr.mt-entry:hover td { background: #f7faf9; }
+.mt-co { font-weight: 700; color: #1b2a3a; font-size: 13px; }
+.mt-meta { color: #667785; font-size: 11.5px; margin-top: 2px; }
+`;
+
 // Entries of one month, split like the Excel: Charge to Company first, then the HMOs (anything else last)
 const GROUPS = [
-  { key: 'charge', label: 'Charge to Company', test: (r) => r.account_type === 'CHARGE', color: '#c58a1b' },
-  { key: 'hmo', label: 'HMO', test: (r) => r.account_type === 'HMO', color: 'var(--teal)' },
-  { key: 'other', label: 'Other companies', test: (r) => r.account_type !== 'CHARGE' && r.account_type !== 'HMO', color: '#6b7b88' },
+  { key: 'charge', label: 'Charge to Company', test: (r) => r.account_type === 'CHARGE', color: '#b87a00', bg: '#fdeec8' },
+  { key: 'hmo', label: 'HMO', test: (r) => r.account_type === 'HMO', color: '#0f7a6d', bg: '#cfe9e5' },
+  { key: 'other', label: 'Other companies', test: (r) => r.account_type !== 'CHARGE' && r.account_type !== 'HMO', color: '#5b6b78', bg: '#e3e8ec' },
 ];
 const byCompanyThenPeriod = (a, b) => String(a.company_name || '').localeCompare(String(b.company_name || ''))
   || String(a.period_from || a.period_to || '').localeCompare(String(b.period_from || b.period_to || ''))
@@ -63,6 +78,7 @@ export function MonthTable({ months, totalLabel, owedLabel }) {
   const openable = months.filter((m) => m.entries > 0).map((m) => m.name);
   return (
     <div className="table-wrap">
+      <style>{MT_CSS}</style>
       <div className="mt-tools">
         <button type="button" onClick={() => setOpen(new Set(openable))}>Expand all</button>
         <button type="button" onClick={() => setOpen(new Set())}>Collapse all</button>
@@ -91,8 +107,8 @@ export function MonthTable({ months, totalLabel, owedLabel }) {
               </tr>
               {open.has(m.name) && splitMonth(m.list).map((g) => (
                 <Fragment key={g.key}>
-                  <tr className="mt-group" style={{ '--g': g.color }}>
-                    <td><span className="mt-group-name">{g.label}</span></td>
+                  <tr className="mt-group" style={{ '--g': g.color, '--gbg': g.bg }}>
+                    <td><span className="mt-group-name">{g.label}<i>{g.entries}</i></span></td>
                     <td className="text-right num">{g.entries}</td>
                     <td className="text-right num">{g.overdue}</td>
                     <td className="text-right num">{peso(g.billed)}</td>
@@ -100,7 +116,7 @@ export function MonthTable({ months, totalLabel, owedLabel }) {
                     <td className="text-right num">{peso(g.owed)}</td>
                   </tr>
                   {g.items.map((r) => (
-                    <tr key={r.id} className="mt-entry" style={{ '--g': g.color }}>
+                    <tr key={r.id} className="mt-entry" style={{ '--g': g.color, '--gbg': g.bg }}>
                       <td>
                         <div className="mt-co">{r.company_name || '—'}</div>
                         <div className="mt-meta">{coveredLabel(r.period_from, r.period_to, r.period_date) || 'No covered period'}{r.soa_number ? ` · ${r.soa_number}` : ''}</div>
