@@ -191,7 +191,7 @@ export default function Summary() {
       )}
 
       {view === 'month' && (
-        <div className="panel">
+        <div className="panel sm-panel">
           <div className="sm-head">
             <h2>Summary by Month{selectedCompany ? ` — ${selectedCompany.name}` : ''} — {year}</h2>
             <div className="sm-bar">

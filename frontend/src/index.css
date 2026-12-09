@@ -2658,3 +2658,5 @@ table:has(.xtra-cell) thead th:nth-child(10) { box-shadow: inset 1px 0 0 #cfdcd9
 .sm-field-select select { width: 100%; height: 40px; }
 .sm-note { font-size: 12.5px; line-height: 1.5; color: var(--slate); margin: 0 0 14px; max-width: 900px; }
 @media (max-width: 700px) { .sm-seg { flex-wrap: wrap; height: auto; } .sm-field, .sm-field-select { width: 100%; } }
+/* keep the same padding in both views (the table is a direct child in the combined view) */
+.panel.sm-panel, .panel.sm-panel:has(> .table-wrap) { padding: 24px; overflow: visible; }
