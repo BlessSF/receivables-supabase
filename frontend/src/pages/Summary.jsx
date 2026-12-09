@@ -192,17 +192,17 @@ export default function Summary() {
 
       {view === 'month' && (
         <div className="panel">
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10, marginBottom: 6 }}>
-            <h2 style={{ margin: 0 }}>Summary by Month{selectedCompany ? ` — ${selectedCompany.name}` : ''} — {year}</h2>
-            <div style={{ display: 'flex', gap: 10, alignItems: 'flex-end', flexWrap: 'wrap' }}>
-              <div className="form-group" style={{ marginBottom: 0 }}>
+          <div className="sm-head">
+            <h2>Summary by Month{selectedCompany ? ` — ${selectedCompany.name}` : ''} — {year}</h2>
+            <div className="sm-bar">
+              <div className="form-group sm-field">
                 <label>Show</label>
                 <div className="sm-seg">
                   <button type="button" className={grouping === 'all' && !companyId ? 'on' : ''} onClick={() => { setCompanyId(''); setGrouping('all'); }}>All accounts (combined)</button>
                   <button type="button" className={grouping === 'company' ? 'on' : ''} onClick={() => { setCompanyId(''); setGrouping('company'); }}>Each account (separate blocks)</button>
                 </div>
               </div>
-              <div className="form-group" style={{ minWidth: 200, marginBottom: 0 }}>
+              <div className="form-group sm-field sm-field-select">
                 <label>One account only</label>
                 <select
                   className="select-inline"
@@ -225,7 +225,7 @@ export default function Summary() {
               </div>
             </div>
           </div>
-          <p style={{ fontSize: 12.5, color: 'var(--slate)', margin: '0 0 14px' }}>
+          <p className="sm-note">
             Entries grouped by the month of their actual Covered Period (click a month to see its entries; entries without a Covered Period are listed separately){showAll || readOnly ? '' : ', unpaid entries only (tick "Include fully paid entries" to count paid ones too)'}. The company, status and search filters above apply.
           </p>
           {!rows && <div className="empty-state">Loading…</div>}

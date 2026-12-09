@@ -2647,3 +2647,14 @@ table:has(.xtra-cell) thead th:nth-child(10) { box-shadow: inset 1px 0 0 #cfdcd9
 .mtb-click:hover .mtb-open, .mtb-click:focus-visible .mtb-open { opacity: 1; transform: none; }
 .mtb-click:hover .mtb-open { background: #0f7a6d; color: #fff; }
 .mtb-meta { color: #667785; font-size: 11.5px; margin-top: 2px; }
+
+/* Summary by Month header */
+.sm-head { display: flex; flex-direction: column; gap: 14px; margin-bottom: 10px; }
+.sm-head h2 { margin: 0; }
+.sm-bar { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 16px 20px; padding: 12px 14px; background: #f5f9f8; border: 1px solid #dbe7e4; border-radius: 12px; }
+.sm-field { margin: 0; gap: 6px; }
+.sm-field > label { font-size: 12px; font-weight: 700; color: var(--slate); text-transform: uppercase; letter-spacing: .04em; line-height: 1.2; }
+.sm-field-select { min-width: 240px; }
+.sm-field-select select { width: 100%; height: 40px; }
+.sm-note { font-size: 12.5px; line-height: 1.5; color: var(--slate); margin: 0 0 14px; max-width: 900px; }
+@media (max-width: 700px) { .sm-seg { flex-wrap: wrap; height: auto; } .sm-field, .sm-field-select { width: 100%; } }
