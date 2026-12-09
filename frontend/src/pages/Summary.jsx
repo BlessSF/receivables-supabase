@@ -65,7 +65,8 @@ export default function Summary() {
   const [searchParams] = useSearchParams();
   const [companyId, setCompanyId] = useState(() => searchParams.get('company_id') || '');
   const [aging, setAging] = useState('');
-  const [showAll, setShowAll] = useState(false);
+  const defaultShowAll = !readOnly; // fully paid entries are included from the start (owner / accounting accounts only see past due anyway)
+  const [showAll, setShowAll] = useState(defaultShowAll);
   const [q, setQ] = useState('');
   const [rows, setRows] = useState(null);
   const [err, setErr] = useState('');
@@ -112,7 +113,7 @@ export default function Summary() {
       .sort((x, y) => x.name.localeCompare(y.name));
   }, [rows, year]);
 
-  const filtersActive = companyId || aging || showAll || q.trim() !== '';
+  const filtersActive = companyId || aging || showAll !== defaultShowAll || q.trim() !== '';
   const selectedCompany = companies.find((c) => String(c.id) === String(companyId));
 
   const totalAmount = (rows || []).reduce((s, r) => s + Number(r.amount || 0), 0);
@@ -121,7 +122,7 @@ export default function Summary() {
   const overdueCount = (rows || []).filter((r) => r.is_overdue).length;
 
   function clearFilters() {
-    setCompanyId(''); setAging(''); setShowAll(false); setQ('');
+    setCompanyId(''); setAging(''); setShowAll(defaultShowAll); setQ('');
   }
 
   return (
