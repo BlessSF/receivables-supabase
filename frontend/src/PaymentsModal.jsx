@@ -60,7 +60,7 @@ export default function PaymentsModal({ entry, onClose, onChanged, openSheet = f
     setStaged([]);
     setErr('');
     setForm({ recv: '', payment_date: today(), check_ref: '', check_date: '', payment_method: '', payment_method_bank: '', payment_method_other: '', remarks: '',
-      provider_excess: '', concern_amount: '', disc_amount: '', pay_tax: entry.account_type !== 'CHARGE' });
+      provider_excess: '', concern_amount: '', disc_amount: '', pay_tax: true, tax_manual: false, tax_value: '' });
   }
   function startEdit(p) {
     setStaged([]);
@@ -72,7 +72,8 @@ export default function PaymentsModal({ entry, onClose, onChanged, openSheet = f
     setForm({ id: p.id, recv: String(Number(p.amount).toFixed(2)), payment_date: p.payment_date || '', check_ref: p.check_ref || '', check_date: p.check_date || '',
       payment_method: p.payment_method || '', payment_method_bank: p.payment_method_bank || '', payment_method_other: p.payment_method_other || '', remarks: p.remarks || '',
       provider_excess: Number(p.pe_amount) ? String(Number(p.pe_amount).toFixed(2)) : '', concern_amount: Number(p.ca_amount) ? String(Number(p.ca_amount).toFixed(2)) : '',
-      disc_amount: Number(p.dc_amount) ? String(Number(p.dc_amount).toFixed(2)) : '', pay_tax: entry.account_type === 'CHARGE' ? false : (p.net_amount === null || p.net_amount === undefined ? true : Number(p.tax_amount) > 0) });
+      disc_amount: Number(p.dc_amount) ? String(Number(p.dc_amount).toFixed(2)) : '', pay_tax: (p.net_amount === null || p.net_amount === undefined ? true : Number(p.tax_amount) > 0),
+      tax_manual: !!p.tax_manual, tax_value: p.tax_manual ? String(Number(p.tax_amount).toFixed(2)) : '' });
   }
 
   async function save(ev) {
@@ -80,7 +81,7 @@ export default function PaymentsModal({ entry, onClose, onChanged, openSheet = f
     setBusy(true); setErr('');
     try {
       const body = { ...form, mode: 'received', amount: rawNum(form.recv), provider_excess: rawNum(form.provider_excess), concern_amount: rawNum(form.concern_amount), disc_amount: rawNum(form.disc_amount),
-        pay_tax: entry.account_type === 'CHARGE' ? 0 : (form.pay_tax ? 1 : 0) };
+        pay_tax: form.pay_tax ? 1 : 0, tax_manual: form.tax_manual ? 1 : 0, manual_tax: form.tax_manual ? rawNum(form.tax_value) : 0 };
       const r = form.id ? await api.updatePayment(form.id, body) : await api.addPayment(entry.id, body);
       setInfo(r.data);
       setForm(null);
@@ -120,7 +121,7 @@ export default function PaymentsModal({ entry, onClose, onChanged, openSheet = f
     const old = form.id ? info.payments.find((x) => x.id === form.id) : null;
     const n = (v) => Number(v) || 0;
     const pct = n(info.tax_percent);
-    const isCharge = entry.account_type === 'CHARGE';
+    const isCharge = false; // Company Charges have Tax W/H like HMOs
     const gross = n(e.amount);
     const has = (k, v) => n(v); // the three deductions always count
     const typed = { pe: n(rawNum(form.provider_excess)), ca: n(rawNum(form.concern_amount)), dc: n(rawNum(form.disc_amount)) };
@@ -129,7 +130,8 @@ export default function PaymentsModal({ entry, onClose, onChanged, openSheet = f
     const received = n(rawNum(form.recv));
     const dedThis = has('pe', typed.pe) + has('ca', typed.ca) + has('dc', typed.dc);
     const taxFor = (on) => (isCharge || !on || received <= 0 || pct <= 0 || pct >= 100 ? 0 : r2((received * pct) / (100 - pct)));
-    const taxThis = taxFor(form.pay_tax);
+    const manualTax = form.tax_manual ? n(rawNum(form.tax_value)) : 0; // Manual: this exact amount is the tax, not tax % of anything
+    const taxThis = form.tax_manual ? manualTax : taxFor(form.pay_tax);
     const baseThis = r2(received + taxThis);
     const net = r2(baseThis + dedThis);
     // ---- the entry now / after
@@ -153,7 +155,7 @@ export default function PaymentsModal({ entry, onClose, onChanged, openSheet = f
     const paidAfter = r2(paidNow - n(old?.amount) + received);
     const row = (nowV, afterV) => ({ now: r2(nowV), add: r2(afterV - nowV), after: r2(afterV) });
     return {
-      pct, isCharge, net, typed, dedThis, taxThis, received, amount: gross,
+      pct, isCharge, net, typed, dedThis, taxThis, received, amount: gross, manual: !!form.tax_manual, manualTooBig: !!form.tax_manual && manualTax > gross + 0.009,
       tax: row(taxNow, taxAfter),
       pe: row(has('pe', nowRaw.pe), has('pe', afterRaw.pe)),
       ca: row(has('ca', nowRaw.ca), has('ca', afterRaw.ca)),
@@ -275,13 +277,26 @@ export default function PaymentsModal({ entry, onClose, onChanged, openSheet = f
                     <div className="form-group"><label>Disc</label>
                       <MoneyInput className="num" value={form.disc_amount} placeholder="0.00" onChange={(v) => setForm({ ...form, disc_amount: v })} />
                     </div>
-                    {entry.account_type !== 'CHARGE' && (
-                      <div className="form-group"><label>Tax W/H ({Number(info.tax_percent) || 0}% of net minus deductions)</label>
-                        <div className="pm-tax">
-                          <button type="button" className={`tax-switch${form.pay_tax ? ' on' : ''}`} aria-label={form.pay_tax ? 'Turn Tax W/H off for this payment' : 'Turn Tax W/H on for this payment'}
-                            onClick={() => setForm({ ...form, pay_tax: !form.pay_tax })}><span /></button>
-                          <span>{form.pay_tax ? `On: ${Number(info.tax_percent) || 0}% is withheld from this payment` : 'Off: no tax withheld on this payment'}</span>
+                    {(
+                      <div className="form-group"><label>Tax W/H {form.tax_manual ? '(typed amount)' : `(${Number(info.tax_percent) || 0}% of net minus deductions)`}</label>
+                        <div className="disc-seg" role="group" aria-label="Tax W/H: automatic or manual" style={{ marginBottom: 8 }}>
+                          <button type="button" className={form.tax_manual ? '' : 'on'} onClick={() => setForm({ ...form, tax_manual: false })}>Auto</button>
+                          <button type="button" className={form.tax_manual ? 'on' : ''} onClick={() => setForm({ ...form, tax_manual: true, tax_value: form.tax_value || (calc && calc.taxThis > 0 ? String(calc.taxThis.toFixed(2)) : '') })}>Manual</button>
                         </div>
+                        {form.tax_manual ? (
+                          <>
+                            <MoneyInput className="num" value={form.tax_value} placeholder="0.00" onChange={(v) => setForm({ ...form, tax_value: v })} />
+                            <small style={{ display: 'block', marginTop: 4, color: calc && calc.manualTooBig ? 'var(--red, #b42318)' : 'var(--slate)' }}>
+                              {calc && calc.manualTooBig ? 'This tax is more than the SOA amount. Please check it.' : 'This exact amount is used as the tax. It is not worked out from the tax %.'}
+                            </small>
+                          </>
+                        ) : (
+                          <div className="pm-tax">
+                            <button type="button" className={`tax-switch${form.pay_tax ? ' on' : ''}`} aria-label={form.pay_tax ? 'Turn Tax W/H off for this payment' : 'Turn Tax W/H on for this payment'}
+                              onClick={() => setForm({ ...form, pay_tax: !form.pay_tax })}><span /></button>
+                            <span>{form.pay_tax ? `On: ${Number(info.tax_percent) || 0}% is withheld from this payment` : 'Off: no tax withheld on this payment'}</span>
+                          </div>
+                        )}
                       </div>
                     )}
                   </div>
@@ -306,17 +321,17 @@ export default function PaymentsModal({ entry, onClose, onChanged, openSheet = f
                           <tr><td>Provider Excess</td><td className="num">{dash(calc.typed.pe)}</td></tr>
                           <tr><td>Concern Amount</td><td className="num">{dash(calc.typed.ca)}</td></tr>
                           <tr><td>Disc</td><td className="num">{dash(calc.typed.dc)}</td></tr>
-                          {!calc.isCharge && <tr><td>Tax W/H ({calc.pct}% of {peso(Math.max(0, calc.net - calc.dedThis))}){form.pay_tax ? null : <span className="pm-calc-off"> · off</span>}</td><td className="num">{dash(calc.taxThis)}</td></tr>}
+                          {!calc.isCharge && <tr><td>Tax W/H {calc.manual ? '(typed)' : <>({calc.pct}% of {peso(Math.max(0, calc.net - calc.dedThis))}){form.pay_tax ? null : <span className="pm-calc-off"> · off</span>}</>}</td><td className="num">{dash(calc.taxThis)}</td></tr>}
                           <tr className="pm-calc-total is-ok"><td>Amount received</td><td className="num">{peso(calc.received)}</td></tr>
                         </tbody>
                       </table>
-                      {!calc.isCharge && <div className="pm-calc-alt">Amount received with tax: <b className="num">{peso(calc.withTax)}</b> · without tax: <b className="num">{peso(calc.withoutTax)}</b></div>}
+                      {!calc.isCharge && !calc.manual && <div className="pm-calc-alt">Amount received with tax: <b className="num">{peso(calc.withTax)}</b> · without tax: <b className="num">{peso(calc.withoutTax)}</b></div>}
                       <div className="pm-calc-title" style={{ marginTop: 14 }}>Whole SOA: now → this payment → after saving</div>
                       <table>
                         <thead><tr><th></th><th>Now</th><th>This payment</th><th>After</th></tr></thead>
                         <tbody>
                           <tr><td>Amount in SOA</td><td className="num">{peso(calc.amount)}</td><td className="num pm-calc-add">—</td><td className="num">{peso(calc.amount)}</td></tr>
-                          {!calc.isCharge && line(`Tax W/H (${calc.pct}%)`, calc.tax, true)}
+                          {!calc.isCharge && line(calc.manual ? 'Tax W/H (typed)' : `Tax W/H (${calc.pct}%)`, calc.tax, true)}
                           {line('Provider Excess', calc.pe, true)}
                           {line('Concern Amount', calc.ca, true)}
                           {line('Disc', calc.dc, true)}
@@ -374,23 +389,17 @@ const ORD = ['FIRST', 'SECOND', 'THIRD', 'FOURTH', 'FIFTH', 'SIXTH', 'SEVENTH', 
 function PaymentSheet({ entry, e, taxPercent, payments, only, onClose }) {
   const n = (v) => Number(v) || 0;
   const r2 = (v) => Math.round((Number(v) + Number.EPSILON) * 100) / 100;
-  const isCharge = entry.account_type === 'CHARGE';
+  const isCharge = false; // Company Charges have Tax W/H like HMOs
   const soa = r2(n(e.amount) + n(e.surcharge) - n(e.rebate)); // Amount in SOA
   const lines = paymentBreakdown(e, payments, taxPercent, isCharge);
-  // Provider Excess / Concern / Discount typed in the Ledger row that belong to no payment (all payments were entered with a
-  // net amount): the Ledger already takes them off the Receivable, so they are taken off the remaining balance here too.
-  const rowDed = n(e.provider_excess) + n(e.concern_amount) + n(e.disc_amount);
-  const lineDed = lines.reduce((t, l) => t + l.pe + l.ca + l.dc, 0);
-  const extra = Math.max(0, r2(rowDed - lineDed));
   let cum = 0;
   const blocks = payments.map((p, i) => {
     const prev = i === 0 ? null : Math.max(0, r2(soa - cum)); // "Previous Amount": what was still open before this payment
     cum = r2(cum + lines[i].net);
-    const adj = i === payments.length - 1 ? extra : 0;
-    return { p, i, ...lines[i], prev, adj, remaining: Math.max(0, r2(soa - cum - adj)) };
+    return { p, i, ...lines[i], prev, remaining: Math.max(0, r2(soa - cum)) };
   });
   // The rows of one block, used by the screen, Print / PDF and Excel so all three always show the same thing.
-  const rowsOf = ({ p, net, pe, ca, dc, tax, over, prev, adj, remaining }) => {
+  const rowsOf = ({ p, net, pe, ca, dc, tax, over, prev, remaining }) => {
     const total = r2(n(p.amount) - over + tax + dc + pe + ca); // Received + Tax + deductions: must equal the Net amount
     const proofs = (p.proofs || []).map((f, k) => ({ name: `${f.mime === 'application/pdf' ? 'PDF' : 'Photo'} ${k + 1} · ${f.file_name}`, url: new URL(api.paymentProofUrl(f.id), window.location.origin).href, image: f.mime !== 'application/pdf' }));
     return [
@@ -398,7 +407,6 @@ function PaymentSheet({ entry, e, taxPercent, payments, only, onClose }) {
       ['NET AMOUNT PROCESSED', net], ['DISCOUNT', dc], ['PROVIDED EXCESS', pe], ['CONCERN AMOUNT', ca], ['TAX', tax],
       ['AMOUNT RECEIVED', n(p.amount), 'recv'], ...(over > 0 ? [['OVERPAID', over]] : []),
       ['TOTAL', total, Math.abs(total - net) < 0.011 ? 'ok' : 'due'],
-      ...(adj > 0.009 ? [['OTHER DEDUCTIONS (typed in the Ledger row)', adj]] : []),
       ['REMAINING BALANCE', remaining, remaining > 0.009 ? 'due' : 'ok'],
       ...(p.remarks ? [['REMARKS', p.remarks, 'text']] : []),
       ...(proofs.length ? [['PROOF OF PAYMENT', proofs, 'links']] : []),
