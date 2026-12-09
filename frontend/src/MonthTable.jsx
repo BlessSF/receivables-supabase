@@ -95,6 +95,12 @@ export function MonthTable({ months, totalLabel, owedLabel }) {
                 <td className="text-right num">{peso(m.paid)}</td>
                 <td className="text-right num" style={bold}>{peso(m.owed)}</td>
               </tr>
+              {open.has(m.name) && (
+                <tr className="mtb-sub">
+                  <td>Account · entry</td><td className="text-right">Entries</td><td className="text-right">Past Due</td>
+                  <td className="text-right">Billed</td><td className="text-right">Paid</td><td className="text-right">{owedLabel}</td>
+                </tr>
+              )}
               {open.has(m.name) && splitMonth(m.list).map((g) => (
                 <Fragment key={g.key}>
                   <tr className="mtb-group" style={{ '--g': g.color, '--gbg': g.bg }}>

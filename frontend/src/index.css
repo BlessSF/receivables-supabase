@@ -2660,3 +2660,11 @@ table:has(.xtra-cell) thead th:nth-child(10) { box-shadow: inset 1px 0 0 #cfdcd9
 @media (max-width: 700px) { .sm-seg { flex-wrap: wrap; height: auto; } .sm-field, .sm-field-select { width: 100%; } }
 /* keep the same padding in both views (the table is a direct child in the combined view) */
 .panel.sm-panel, .panel.sm-panel:has(> .table-wrap) { padding: 24px; overflow: visible; }
+/* Summary by Month: make the number columns easy to tell apart */
+.month-table th:not(:first-child), .month-table td:not(:first-child) { border-left: 1px solid #e6edec; }
+.month-table tr.mtb-sub td { background: #eef3f2; color: #4b5d6b; font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: .06em; padding-top: 7px; padding-bottom: 7px; border-bottom: 1px solid #d5e1df; }
+.month-table tr.mtb-sub td:first-child { border-left: 8px solid #cfdcd9; padding-left: 22px; }
+.month-table tr.mtb-group td.num { color: #14202c; font-weight: 800; }
+.month-table tr.mtb-entry td.num { color: #5a6b78; font-weight: 500; }
+.month-table tr.mtb-entry td.num:last-child { color: #1b2a3a; font-weight: 700; background: #f6faf9; }
+.month-table tr.mtb-group td.num:last-child { box-shadow: inset 3px 0 0 rgba(0,0,0,.06); }
