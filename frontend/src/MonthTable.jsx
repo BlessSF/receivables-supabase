@@ -31,15 +31,43 @@ export function buildMonths(list, year) {
 }
 export const sumMonths = (months) => months.reduce((a, m) => ({ entries: a.entries + m.entries, overdue: a.overdue + m.overdue, billed: a.billed + m.billed, paid: a.paid + m.paid, owed: a.owed + m.owed }), { entries: 0, overdue: 0, billed: 0, paid: 0, owed: 0 });
 
+// Entries of one month, split like the Excel: Charge to Company first, then the HMOs (anything else last)
+const GROUPS = [
+  { key: 'charge', label: 'Charge to Company', test: (r) => r.account_type === 'CHARGE', color: '#c58a1b' },
+  { key: 'hmo', label: 'HMO', test: (r) => r.account_type === 'HMO', color: 'var(--teal)' },
+  { key: 'other', label: 'Other companies', test: (r) => r.account_type !== 'CHARGE' && r.account_type !== 'HMO', color: '#6b7b88' },
+];
+const byCompanyThenPeriod = (a, b) => String(a.company_name || '').localeCompare(String(b.company_name || ''))
+  || String(a.period_from || a.period_to || '').localeCompare(String(b.period_from || b.period_to || ''))
+  || String(a.soa_number || '').localeCompare(String(b.soa_number || ''));
+function splitMonth(list) {
+  return GROUPS.map((g) => {
+    const items = (list || []).filter(g.test).sort(byCompanyThenPeriod);
+    return {
+      ...g, items,
+      entries: items.length,
+      overdue: items.filter((r) => r.is_overdue).length,
+      billed: items.reduce((t, r) => t + Number(r.amount || 0), 0),
+      paid: items.reduce((t, r) => t + Number(r.paid_amount || 0), 0),
+      owed: items.reduce((t, r) => t + Number(r.deduction ?? r.balance ?? 0), 0),
+    };
+  }).filter((g) => g.entries > 0);
+}
+
 // One January - December table (used for all companies combined, and for each company)
 export function MonthTable({ months, totalLabel, owedLabel }) {
   const total = sumMonths(months);
   const bold = { fontWeight: 700 };
   const [open, setOpen] = useState(() => new Set());
   const toggle = (name) => setOpen((cur) => { const n = new Set(cur); if (n.has(name)) n.delete(name); else n.add(name); return n; });
+  const openable = months.filter((m) => m.entries > 0).map((m) => m.name);
   return (
     <div className="table-wrap">
-      <table className="data-table">
+      <div className="mt-tools">
+        <button type="button" onClick={() => setOpen(new Set(openable))}>Expand all</button>
+        <button type="button" onClick={() => setOpen(new Set())}>Collapse all</button>
+      </div>
+      <table className="data-table month-table">
         <thead>
           <tr>
             <th>Month (Covered Period)</th><th className="text-right">Entries</th><th className="text-right">Past Due</th>
@@ -61,15 +89,30 @@ export function MonthTable({ months, totalLabel, owedLabel }) {
                 <td className="text-right num">{peso(m.paid)}</td>
                 <td className="text-right num" style={bold}>{peso(m.owed)}</td>
               </tr>
-              {open.has(m.name) && m.list.map((r) => (
-                <tr key={r.id} style={{ background: 'var(--surface-2, #f7f8fa)', fontSize: 12.5 }}>
-                  <td style={{ paddingLeft: 30 }}>{coveredLabel(r.period_from, r.period_to, r.period_date) || 'No covered period'}{r.soa_number ? ` · ${r.soa_number}` : ''}{r.company_name ? ` · ${r.company_name}` : ''}</td>
-                  <td className="text-right num">1</td>
-                  <td className="text-right num">{r.is_overdue ? 1 : 0}</td>
-                  <td className="text-right num">{peso(r.amount)}</td>
-                  <td className="text-right num">{peso(r.paid_amount)}</td>
-                  <td className="text-right num">{peso(r.deduction ?? r.balance)}</td>
-                </tr>
+              {open.has(m.name) && splitMonth(m.list).map((g) => (
+                <Fragment key={g.key}>
+                  <tr className="mt-group" style={{ '--g': g.color }}>
+                    <td><span className="mt-group-name">{g.label}</span></td>
+                    <td className="text-right num">{g.entries}</td>
+                    <td className="text-right num">{g.overdue}</td>
+                    <td className="text-right num">{peso(g.billed)}</td>
+                    <td className="text-right num">{peso(g.paid)}</td>
+                    <td className="text-right num">{peso(g.owed)}</td>
+                  </tr>
+                  {g.items.map((r) => (
+                    <tr key={r.id} className="mt-entry" style={{ '--g': g.color }}>
+                      <td>
+                        <div className="mt-co">{r.company_name || '—'}</div>
+                        <div className="mt-meta">{coveredLabel(r.period_from, r.period_to, r.period_date) || 'No covered period'}{r.soa_number ? ` · ${r.soa_number}` : ''}</div>
+                      </td>
+                      <td className="text-right num">1</td>
+                      <td className="text-right num">{r.is_overdue ? 1 : 0}</td>
+                      <td className="text-right num">{peso(r.amount)}</td>
+                      <td className="text-right num">{peso(r.paid_amount)}</td>
+                      <td className="text-right num">{peso(r.deduction ?? r.balance)}</td>
+                    </tr>
+                  ))}
+                </Fragment>
               ))}
             </Fragment>
           ))}
