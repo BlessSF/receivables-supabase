@@ -48,8 +48,9 @@ const MT_CSS = `
 .mt-click { cursor: pointer; }
 .mt-click:hover td { background: #eef7f5 !important; }
 .mt-click:focus-visible { outline: 2px solid #0f7a6d; outline-offset: -2px; }
-.mt-go { margin-left: 10px; font-size: 11px; font-weight: 700; color: #0f7a6d; opacity: 0; transition: opacity .12s; }
-.mt-click:hover .mt-go, .mt-click:focus-visible .mt-go { opacity: 1; }
+.mtx-open { display: inline-flex; align-items: center; gap: 4px; margin-left: 12px; padding: 3px 11px; border-radius: 999px; border: 1.5px solid #0f7a6d; background: #fff; color: #0d5a52; font-size: 11.5px; font-weight: 700; line-height: 1.4; letter-spacing: .01em; opacity: 0; transform: translateX(-4px); transition: opacity .15s, transform .15s, background .15s, color .15s; vertical-align: middle; }
+.mt-click:hover .mtx-open, .mt-click:focus-visible .mtx-open { opacity: 1; transform: none; }
+.mt-click:hover .mtx-open { background: #0f7a6d; color: #fff; }
 .mt-meta { color: #667785; font-size: 11.5px; margin-top: 2px; }
 `;
 
@@ -134,7 +135,7 @@ export function MonthTable({ months, totalLabel, owedLabel }) {
                       {...(canOpen ? { onClick: () => openEntry(r), tabIndex: 0, onKeyDown: (ev) => { if (ev.key === 'Enter') openEntry(r); }, title: 'Open this entry in the Ledger' } : {})}
                     >
                       <td>
-                        <div className="mt-co">{r.company_name || '—'}{canOpen && <span className="mt-go" aria-hidden="true">Open ledger ›</span>}</div>
+                        <div className="mt-co">{r.company_name || '—'}{canOpen && <span className="mtx-open" aria-hidden="true">Open ledger <b>→</b></span>}</div>
                         <div className="mt-meta">{coveredLabel(r.period_from, r.period_to, r.period_date) || 'No covered period'}{r.soa_number ? ` · ${r.soa_number}` : ''}</div>
                       </td>
                       <td className="text-right num">1</td>
