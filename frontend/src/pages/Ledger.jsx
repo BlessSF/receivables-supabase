@@ -1,11 +1,10 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useCallback } from 'react';
 import { useSearchParams, Link } from 'react-router-dom';
 import { api } from '../api';
-import { peso, money, AGING_BADGE, fdate, timeAgo, periodLabel, periodParts, coveredLabelYear, formatLongDate, isStaff, isExecutive } from '../utils';
+import { peso, money, AGING_BADGE, fdate, timeAgo, periodLabel, periodParts, coveredLabel, formatLongDate, isStaff, isExecutive } from '../utils';
 import { useAuth } from '../AuthContext';
 import MoneyInput, { fmtNum } from '../MoneyInput';
 import { GRID_ID, gridKeyDown, DateCell, RemarksCell, CoveredCell } from '../gridCells';
-import PeriodText from '../PeriodText';
 import PaymentsModal from '../PaymentsModal';
 import { PROOF_FILES, prepareProof } from '../proofFiles';
 import { followHeader } from '../stickyHead';
@@ -35,8 +34,8 @@ const r2 = (n) => Math.round(n * 100) / 100;
 // Falls back to the received-based figure when the row has no payments with a net amount.
 function overNet(r) {
   const nets = (r.pay_nets || []).reduce((a, b) => a + (Number(b) || 0), 0);
-  const d = r2(nets - (Number(r.amount) || 0));
-  return nets > 0 && d > 0.009 ? d : r.variance;
+  if (nets > 0) return Math.max(0, r2(nets - (Number(r.amount) || 0))); // an amount "Settled" (written off) earlier is never an overpayment
+  return r.variance;
 }
 
 // Total = Amount Received + Tax + Discount + Provider Excess (what the payment settled)
@@ -150,7 +149,8 @@ function deriveRow(e, taxPct, amountOverride, paidOverride) {
   // own tax, and an amount typed straight into Paid is "received" so its tax is worked back from it, never more than
   // tax % of the SOA (see src/taxMath.js)
   const typedRecv = Math.max(0, paid - (Number(e.pay_recv) || 0));
-  const tax = r2((Number(e.pay_tax) || 0) + (e.tax_off ? 0 : typedTax(typedRecv, typedRoom(amount, deduct, e.pay_base), taxPct)));
+  const tax = e.account_type === 'CHARGE' ? 0
+    : r2((Number(e.pay_tax) || 0) + (e.tax_off ? 0 : typedTax(typedRecv, typedRoom(amount, deduct, e.pay_base), taxPct)));
   const receivable = r2(amount - tax - deduct + (Number(e.surcharge) || 0) - (Number(e.rebate) || 0));
   return { tax_withheld: tax, receivable_amount: receivable, balance: Math.max(0, r2(receivable - paid)), variance: Math.max(0, r2(paid - receivable)) };
 }
@@ -243,8 +243,6 @@ export default function Ledger() {
   const [taxSel, setTaxSel] = useState(null); // null = normal view; a Set of entry ids while choosing entries for Tax W/H on/off
   const [taxBusy, setTaxBusy] = useState(false);
   const [taxMsg, setTaxMsg] = useState('');
-  const taxSaving = useRef(false);
-  const [taxEdit, setTaxEdit] = useState(null); // { id, value }: typing the Tax W/H of one entry by hand
 
   const reload = useCallback(() => {
     api.getLedger(companyId || null).then((r) => setData(r.data)).catch((e) => setErr(e.message));
@@ -323,7 +321,7 @@ export default function Ledger() {
     if (!search.trim()) return liveEntries;
     const q = search.trim().toLowerCase();
     return liveEntries.filter((r) =>
-      [r.company_name, r.soa_number, r.remarks, r.billing_date, coveredLabelYear(r.period_from, r.period_to, r.period_date)].filter(Boolean).join(' ').toLowerCase().includes(q)
+      [r.company_name, r.soa_number, r.remarks, r.billing_date, coveredLabel(r.period_from, r.period_to, r.period_date)].filter(Boolean).join(' ').toLowerCase().includes(q)
     );
   }, [liveEntries, search]);
 
@@ -370,7 +368,7 @@ export default function Ledger() {
     // A column is never narrower than the longest word of its header
     ctx.font = `600 ${BASE_FONT * 0.9}px ${fam}`;
     const HEADERS = ['Billing Date', 'Covered Period', 'SOA #', 'Amount', 'Net Amount Processed', 'Total Tax', 'Tax', 'Discount', 'Concern Amount', 'Provider Excess', 'Total', 'Receivable',
-      'Payment Date', 'Check Ref', 'Paid', 'Amount Received', 'Balance', 'Aging', 'Paid Status', 'Overpaid', 'Proof', 'Remarks', ...(canDelete ? ['Action'] : [])];
+      'Payment Date', 'Check Ref', 'Paid', 'Amount Received', 'Balance', 'Aging', 'Paid Status', 'Settled', 'Overpaid', 'Proof', 'Remarks', ...(canDelete ? ['Action'] : [])];
     const headerMin = HEADERS.map((h) => Math.max(0, ...h.split(' ').map((word) => ctx.measureText(word).width * SAFE)) + 22);
     ctx.font = `${BASE_FONT}px ${fam}`;
     return [
@@ -395,7 +393,8 @@ export default function Ledger() {
       balanceW + CELL,
       Math.max(tw('0,000 days'), tw('Not Yet Due'), tw('Overdue 90+')) * 1.2 + 70, // Aging badge (wide enough for "Not Yet Due" on one line)
       Math.max(tw('Unpaid') + 86, rows.reduce((m, r) => (Number(r.rebate) > 0.009 ? Math.max(m, tw(`Settled ${peso(r.rebate)}`)) : m), 0) + 40, rows.reduce((m, r) => (r.variance > 0.009 ? Math.max(m, tw(`Overpaid ${peso(r.variance)}`)) : m), 0) + 58), // Paid Status badge (an "Overpaid" flag sits under it)
-      Math.max(tw('Overpaid'), rows.reduce((m, r) => (r.variance > 0.009 ? Math.max(m, tw(peso(overNet(r)))) : m), 0)) + CELL + 10, // Overpaid (blank unless overpaid)
+      Math.max(tw('Settled'), rows.reduce((m, r) => (Number(r.rebate) > 0.009 ? Math.max(m, tw(peso(r.rebate))) : m), 0)) + CELL + 10, // Settled (blank unless something was written off)
+      Math.max(tw('Overpaid'), rows.reduce((m, r) => (overNet(r) > 0.009 ? Math.max(m, tw(peso(overNet(r)))) : m), 0)) + CELL + 10, // Overpaid (blank unless overpaid)
       tw('+ Proof') + tw('Photo') * 2 + 90,                                   // Proof (links + upload button)
       cap(widest('remarks', undefined, 'Remarks'), 14) + INPUT,
       ...(canDelete ? [58] : []),             // Delete button (Admin / Executive only)
@@ -462,30 +461,9 @@ export default function Ledger() {
     if (companyId && ['paid_amount', 'amount', 'tax_withheld', 'surcharge', 'provider_excess', 'concern_amount', 'disc_amount', 'pe_on', 'ca_on', 'dc_on'].includes(field)) reload();
   }
 
-  // Type the Tax W/H of an entry that has one payment (value '' = back to Auto). With 2+ payments use the payments window.
-  async function saveManualTax(r, value) {
-    setTaxEdit(null);
-    if (taxSaving.current) return; // Enter and the box losing focus must not save twice
-    const raw = String(value ?? '').trim();
-    if (raw !== '' && Math.abs(Number(raw) - (Number(r.tax_withheld) || 0)) < 0.005) return; // nothing changed
-    taxSaving.current = true;
-    setTaxBusy(true); setTaxMsg('');
-    try {
-      const res = await api.setPaymentTax(r.id, raw === '' ? null : raw);
-      setData((d) => ({ ...d, entries: d.entries.map((e) => (e.id === r.id ? { ...e, ...res.row } : e)) }));
-      setTaxMsg(raw === '' ? 'Tax W/H is Auto again for this entry.' : 'Tax W/H saved as typed.');
-      reload();
-    } catch (e) {
-      setTaxMsg(e.message || 'Could not save the Tax W/H.');
-    } finally {
-      taxSaving.current = false;
-      setTaxBusy(false);
-    }
-  }
-
   // Switch the automatic Tax W/H off (or back on) for the chosen entries only.
   async function applyTaxOff(ids, off) {
-    const rows = entries.filter((e) => ids.includes(e.id) && !!e.tax_off !== off);
+    const rows = entries.filter((e) => ids.includes(e.id) && e.account_type !== 'CHARGE' && !!e.tax_off !== off);
     if (!rows.length) { setTaxMsg(off ? 'Those entries already have Tax W/H turned off.' : 'Those entries already have Tax W/H turned on.'); return; }
     if (off) {
       const settled = rows.filter((e) => (Number(e.paid_amount) || 0) > 0.009 && r2(Number(e.balance) || 0) <= 0.009);
@@ -585,7 +563,7 @@ export default function Ledger() {
               <div><div style={{ fontSize: 11, color: 'var(--slate)' }}>Paid</div><strong className="num totals-live">{peso(liveTotals.paid)}</strong></div>
               <div><div style={{ fontSize: 11, color: 'var(--slate)' }}>Tax W/H</div><strong className="num totals-live">{peso(liveTotals.tax)}</strong></div>
               <div><div style={{ fontSize: 11, color: 'var(--slate)' }}>Discounts</div><strong className="num totals-live">{peso(liveEntries.reduce((a, e) => a + (Number(e.disc_amount) || 0), 0))}</strong></div>
-              <div><div style={{ fontSize: 11, color: 'var(--slate)' }}>Overpaid</div><strong className="num totals-live">{peso(liveEntries.reduce((a, e) => a + (e.variance > 0.009 ? overNet(e) : 0), 0))}</strong></div>
+              <div><div style={{ fontSize: 11, color: 'var(--slate)' }}>Overpaid</div><strong className="num totals-live">{peso(liveEntries.reduce((a, e) => a + (overNet(e) > 0.009 ? overNet(e) : 0), 0))}</strong></div>
               <div><div style={{ fontSize: 11, color: 'var(--teal)' }}>Outstanding</div><strong className="num totals-live" style={{ color: 'var(--teal)' }}>{peso(liveTotals.balance)}</strong></div>
             </div>
           </div>
@@ -802,8 +780,8 @@ export default function Ledger() {
                   <th className="text-right">
                     {taxSel && (
                       <input type="checkbox" className="tax-check" title="Select every entry shown" aria-label="Select every entry shown"
-                        checked={filtered.length > 0 && filtered.every((r) => taxSel.has(r.id))}
-                        onChange={(e) => setTaxSel(e.target.checked ? new Set(filtered.map((r) => r.id)) : new Set())} />
+                        checked={filtered.filter((r) => r.account_type !== 'CHARGE').length > 0 && filtered.filter((r) => r.account_type !== 'CHARGE').every((r) => taxSel.has(r.id))}
+                        onChange={(e) => setTaxSel(e.target.checked ? new Set(filtered.filter((r) => r.account_type !== 'CHARGE').map((r) => r.id)) : new Set())} />
                     )}
                     Tax
                   </th>
@@ -814,6 +792,7 @@ export default function Ledger() {
                   <th className="text-right">Paid</th><th className="text-right">Amount Received</th><th className="text-right">Balance</th>
                   <th>Aging</th>
                   <th>Paid Status</th>
+                  <th className="text-right">Settled</th>
                   <th className="text-right">Overpaid</th>
                   <th>Proof</th>
                   <th>Remarks</th>
@@ -822,7 +801,7 @@ export default function Ledger() {
               </thead>
               <tbody>
                 {filtered.length === 0 && (
-                  <tr><td colSpan={canDelete ? 23 : 22} className="empty-state">No ledger entries{staff ? '.' : ' — click "+ New Entry" to add one.'}</td></tr>
+                  <tr><td colSpan={canDelete ? 24 : 23} className="empty-state">No ledger entries{staff ? '.' : ' — click "+ New Entry" to add one.'}</td></tr>
                 )}
                 {filtered.map((r, rowIdx) => (
                   <tr
@@ -834,7 +813,7 @@ export default function Ledger() {
                     {staff ? (
                       <>
                         <td><div className="ro-cell ro-first">{formatLongDate(r.billing_date) || '—'}</div></td>
-                        <td><div className="ro-cell">{coveredLabelYear(r.period_from, r.period_to, r.period_date) ? <PeriodText text={coveredLabelYear(r.period_from, r.period_to, r.period_date)} /> : '—'}</div></td>
+                        <td><div className="ro-cell">{coveredLabel(r.period_from, r.period_to, r.period_date) || '—'}</div></td>
                         <td><div className="ro-cell">{r.soa_number || '—'}</div></td>
                         <td><div className="ro-cell ro-num">{money(r.amount)}</div></td>
                       </>
@@ -853,45 +832,25 @@ export default function Ledger() {
                         ))
                         : (Number(r.paid_amount) > 0
                           // no payment records: everything paid so far is one payment
-                          ? <div className="recv-line">{money(paymentBreakdown(r, [{ amount: r.paid_amount }], taxPct, false)[0].net)}</div>
+                          ? <div className="recv-line">{money(paymentBreakdown(r, [{ amount: r.paid_amount }], taxPct, r.account_type === 'CHARGE')[0].net)}</div>
                           : <span style={{ color: 'var(--slate)' }}>—</span>)}
                     </td>
-                    <td><div className="ro-cell ro-num" title="Amount x tax %">{money(r2((Number(r.amount) || 0) * taxPct / 100))}</div></td>
+                    <td><div className="ro-cell ro-num" title="Amount x tax %">{money(r.account_type === 'CHARGE' ? 0 : r2((Number(r.amount) || 0) * taxPct / 100))}</div></td>
                     {staff ? (
                         <td><div className="ro-cell ro-num">{r.tax_off && <span className="tax-off-tag" title="Tax W/H is turned off for this entry">OFF</span>}{money(r.tax_withheld)}</div></td>
                     ) : (
                         <td>
-                          <div className={`ro-cell ro-num tax-cell${r.tax_off && !r.pay_manual ? ' is-off' : ''}`} style={{ flexWrap: r.payment_count > 1 ? 'wrap' : 'nowrap', gap: 5, rowGap: 2, lineHeight: 1.25, whiteSpace: 'normal', overflow: 'visible', padding: '5px 6px' }} title={r.tax_off ? 'Tax W/H is turned off for this entry' : 'Automatic: Amount x tax %'}>
-                            {(taxSel ? (
+                          <div className={`ro-cell ro-num tax-cell${r.tax_off ? ' is-off' : ''}`} title={r.tax_off ? 'Tax W/H is turned off for this entry' : 'Automatic: Amount x tax %'}>
+                            {r.account_type !== 'CHARGE' && (taxSel ? (
                               <input type="checkbox" className="tax-check" aria-label="Select this entry" checked={taxSel.has(r.id)}
                                 onChange={(e) => setTaxSel((cur) => { const n = new Set(cur); if (e.target.checked) n.add(r.id); else n.delete(r.id); return n; })} />
-                            ) : r.pay_manual ? null : (
+                            ) : (
                               <button type="button" className={`tax-switch${r.tax_off ? '' : ' on'}`} disabled={taxBusy}
                                 title={r.tax_off ? 'Tax W/H is OFF for this entry. Click to turn it back on.' : 'Tax W/H is ON. Click to turn it off for this entry.'}
                                 aria-label={r.tax_off ? 'Turn Tax W/H on for this entry' : 'Turn Tax W/H off for this entry'}
                                 onClick={(e) => { e.stopPropagation(); applyTaxOff([r.id], !r.tax_off); }}><span /></button>
                             ))}
-                            {taxEdit && taxEdit.id === r.id ? (
-                              <MoneyInput className="num tax-input" autoFocus value={taxEdit.value} placeholder="0.00" style={{ width: 96, textAlign: 'right' }}
-                                onChange={(v) => setTaxEdit({ id: r.id, value: v })}
-                                onKeyDown={(ev) => { if (ev.key === 'Enter') { ev.preventDefault(); saveManualTax(r, taxEdit.value); } else if (ev.key === 'Escape') setTaxEdit(null); }}
-                                onBlur={() => saveManualTax(r, taxEdit.value)} />
-                            ) : (r.payment_count <= 1 && (Number(r.paid_amount) || 0) > 0.009 && !taxSel) ? (
-                              <>
-                                <button type="button" className="tax-amt" disabled={taxBusy} style={{ background: 'none', border: 0, padding: 0, font: 'inherit', color: 'inherit', cursor: 'text', textDecoration: 'inherit' }}
-                                  title={r.pay_manual ? `Total Tax W/H: ${peso(r.tax_withheld)} · Manually edited. Click to change it.` : 'Click to type the Tax W/H by hand'} onClick={(ev) => { ev.stopPropagation(); setTaxEdit({ id: r.id, value: String(Number(r.tax_withheld || 0).toFixed(2)) }); }}>{money(r.tax_withheld)}</button>
-                                {r.pay_manual && (
-                                  <button type="button" className="tax-off-tag" disabled={taxBusy} style={{ cursor: 'pointer', margin: 0, border: 0, fontSize: 9, lineHeight: '14px', padding: '0 4px', whiteSpace: 'nowrap' }} title={`Total Tax W/H: ${peso(r.tax_withheld)} · Manually edited${Math.abs(Number(r.pay_manual_total) - Number(r.tax_withheld)) > 0.005 ? ` (typed part: ${peso(r.pay_manual_total)})` : ''}. Click to go back to Auto.`}
-                                    onClick={(ev) => { ev.stopPropagation(); saveManualTax(r, ''); }}>M</button>
-                                )}
-                              </>
-                            ) : (
-                              <>
-                                <span className="tax-amt" title={r.payment_count > 1 ? `Total Tax W/H of ${r.payment_count} payments: ${peso(r.tax_withheld)}${r.pay_manual ? ` · Manually edited (typed part: ${peso(r.pay_manual_total)})` : ''}. Set the tax on each payment with the × button.` : undefined}>{money(r.tax_withheld)}</span>
-                                {r.pay_manual && <span className="tax-off-tag" style={{ margin: 0, fontSize: 9, lineHeight: '14px', padding: '0 4px', whiteSpace: 'nowrap' }} title={`Total Tax W/H: ${peso(r.tax_withheld)} · Manually edited on a payment (typed part: ${peso(r.pay_manual_total)})`}>M</span>}
-                                {r.payment_count > 1 && <span style={{ flexBasis: '100%', textAlign: 'right', fontSize: 10, color: 'var(--slate)' }}>total of {r.payment_count} payments{r.pay_manual ? ` · manual ${money(r.pay_manual_total)}` : ''}</span>}
-                              </>
-                            )}
+                            <span className="tax-amt">{money(r.tax_withheld)}</span>
                           </div>
                         </td>
                     )}
@@ -949,13 +908,11 @@ export default function Ledger() {
                     </td>
                     <td>{Number(r.balance) > 0.009
                       ? <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 4 }}>
-                        <span className="badge badge-danger ic-unpaid" title="Still has a balance">Unpaid</span>
-                        <SettledNote amount={r.rebate} /></div>
+                        <span className="badge badge-danger ic-unpaid" title="Still has a balance">Unpaid</span></div>
                       : <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 3 }}>
-                        <span className="badge badge-success ic-paid" title="Balance is zero">Paid</span>
-                        <SettledNote amount={r.rebate} />
-                        </div>}</td>
-                    <td className="text-right num" style={{ fontWeight: 600, color: 'var(--amber, #b26a00)' }} title="Overpaid: all net amounts processed minus the SOA amount">{r.variance > 0.009 ? peso(overNet(r)) : ''}</td>
+                        <span className="badge badge-success ic-paid" title="Balance is zero">Paid</span></div>}</td>
+                    <td className="text-right num" style={{ fontWeight: 600, color: 'var(--slate)' }} title="Settled: written off earlier, not owed. Already taken off the Receivable.">{Number(r.rebate) > 0.009 ? peso(r.rebate) : ''}</td>
+                    <td className="text-right num" style={{ fontWeight: 600, color: 'var(--amber, #b26a00)' }} title="Overpaid: all net amounts processed minus the SOA amount">{overNet(r) > 0.009 ? peso(overNet(r)) : ''}</td>
                     <td><ProofCell entry={r} staff={staff} canAdd={!!data?.payments_enabled} onDone={reload} /></td>
                     <td>{staff ? <div className="ro-cell">{r.remarks || '—'}</div> : <RemarksCell row={rowIdx} col={10} value={r.remarks} onSave={(v) => saveField(r.id, 'remarks', v)} />}</td>
                     {canDelete && <td className="text-center col-sticky-r cell-action"><button type="button" className="btn btn-danger btn-sm" style={{ width: 34, padding: 0, justifyContent: 'center' }} title="Delete entry" aria-label="Delete entry" onClick={() => deleteRow(r)}><TrashIcon /></button></td>}
