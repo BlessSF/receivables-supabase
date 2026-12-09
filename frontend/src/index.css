@@ -2610,3 +2610,40 @@ table:has(.xtra-cell) thead th:nth-child(10) { box-shadow: inset 1px 0 0 #cfdcd9
   .rep-print-head .rph-grand b { color: #fff; }
   .rep-print-head .rph-note { font-size: 10px; color: #64748b; padding: 2px 2px 4px; }
 }
+
+/* Summary: filter bar (checkbox, Clear filters, Show switch) */
+.sm-check { display: inline-flex; align-items: center; gap: 9px; height: 40px; padding: 0 14px 0 10px; border: 1.5px solid #cfdcd9; border-radius: 10px; background: #fff; font-size: 13px; font-weight: 600; color: #334; cursor: pointer; user-select: none; transition: border-color .12s, background .12s; }
+.sm-check:hover { border-color: #0f7a6d; }
+.sm-check input { position: absolute; opacity: 0; pointer-events: none; }
+.sm-check .box { width: 20px; height: 20px; border-radius: 6px; border: 2px solid #9db3ae; background: #fff; display: grid; place-items: center; transition: background .12s, border-color .12s; flex: none; }
+.sm-check .box svg { width: 13px; height: 13px; stroke: #fff; stroke-width: 3; fill: none; stroke-linecap: round; stroke-linejoin: round; opacity: 0; transform: scale(.6); transition: opacity .12s, transform .12s; }
+.sm-check input:checked + .box { background: #0f7a6d; border-color: #0f7a6d; }
+.sm-check input:checked + .box svg { opacity: 1; transform: scale(1); }
+.sm-check:has(input:checked) { background: #e7f3f1; border-color: #0f7a6d; color: #0d5a52; }
+.sm-check input:focus-visible + .box { outline: 3px solid rgba(15, 122, 109, .35); outline-offset: 1px; }
+.sm-clear { display: inline-flex; align-items: center; gap: 7px; height: 40px; padding: 0 16px; border: 1.5px solid #e2b4ae; background: #fff; color: #b3261e; border-radius: 10px; font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; transition: background .12s; }
+.sm-clear:hover { background: #fdeceb; }
+.sm-clear svg { width: 13px; height: 13px; stroke: currentColor; stroke-width: 2.6; fill: none; stroke-linecap: round; }
+.sm-seg { display: inline-flex; height: 40px; padding: 3px; gap: 2px; border: 1px solid #cfdcd9; border-radius: 11px; background: #eef3f2; }
+.sm-seg button { border: 0; background: transparent; padding: 0 16px; border-radius: 8px; font: inherit; font-size: 13px; font-weight: 700; color: #4b5d6b; cursor: pointer; white-space: nowrap; }
+.sm-seg button.on { background: #fff; color: #0d5a52; box-shadow: 0 1px 3px rgba(0, 0, 0, .16); }
+
+/* Summary by Month: an opened month is split into Charge to Company, then HMO */
+.mtb-tools { display: flex; gap: 8px; justify-content: flex-end; margin: 0 0 10px; }
+.mtb-tools button { height: 32px; padding: 0 14px; border: 1.5px solid #b9d3ce; background: #fff; color: #0d5a52; border-radius: 999px; font: inherit; font-size: 12.5px; font-weight: 700; cursor: pointer; transition: background .12s, transform .12s; }
+.mtb-tools button:hover { background: #e3efed; transform: translateY(-1px); }
+.month-table tr.mtb-group td { padding-top: 13px; padding-bottom: 13px; font-weight: 800; border-top: 2px solid #fff; color: #1b2a3a; background: var(--gbg); }
+.month-table tr.mtb-group td:first-child { border-left: 8px solid var(--g); padding-left: 22px; }
+.mtb-group-name { display: inline-flex; align-items: center; gap: 8px; text-transform: uppercase; letter-spacing: .08em; font-size: 12.5px; font-weight: 800; color: var(--g); }
+.mtb-group-name i { font-style: normal; background: var(--g); color: #fff; border-radius: 999px; padding: 1px 9px; font-size: 11px; letter-spacing: 0; }
+.month-table tr.mtb-entry td { background: #fff; font-size: 12.5px; border-bottom: 1px solid #edf1f0; }
+.month-table tr.mtb-entry td:first-child { border-left: 8px solid var(--gbg); padding-left: 36px; }
+.month-table tr.mtb-entry:hover td { background: #f7faf9; }
+.mtb-co { font-weight: 700; color: #1b2a3a; font-size: 13px; }
+.mtb-click { cursor: pointer; }
+.mtb-click:hover td { background: #eef7f5 !important; }
+.mtb-click:focus-visible { outline: 2px solid #0f7a6d; outline-offset: -2px; }
+.mtb-open { display: inline-flex; align-items: center; gap: 4px; margin-left: 12px; padding: 3px 11px; border-radius: 999px; border: 1.5px solid #0f7a6d; background: #fff; color: #0d5a52; font-size: 11.5px; font-weight: 700; line-height: 1.4; letter-spacing: .01em; opacity: 0; transform: translateX(-4px); transition: opacity .15s, transform .15s, background .15s, color .15s; vertical-align: middle; }
+.mtb-click:hover .mtb-open, .mtb-click:focus-visible .mtb-open { opacity: 1; transform: none; }
+.mtb-click:hover .mtb-open { background: #0f7a6d; color: #fff; }
+.mtb-meta { color: #667785; font-size: 11.5px; margin-top: 2px; }

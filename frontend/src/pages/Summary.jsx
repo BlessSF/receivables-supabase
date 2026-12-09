@@ -5,24 +5,6 @@ import { peso, fdate, AGING_BADGE, isExecutive, MONTHS, coveredLabel } from '../
 import { useAuth } from '../AuthContext';
 import { billingYm, buildMonths, sumMonths, MonthTable } from '../MonthTable';
 
-const SM_CSS = `
-.sm-check { display: inline-flex; align-items: center; gap: 9px; height: 40px; padding: 0 14px 0 10px; border: 1.5px solid #cfdcd9; border-radius: 10px; background: #fff; font-size: 13px; font-weight: 600; color: #334; cursor: pointer; user-select: none; transition: border-color .12s, background .12s; }
-.sm-check:hover { border-color: #0f7a6d; }
-.sm-check input { position: absolute; opacity: 0; pointer-events: none; }
-.sm-check .box { width: 20px; height: 20px; border-radius: 6px; border: 2px solid #9db3ae; background: #fff; display: grid; place-items: center; transition: background .12s, border-color .12s; flex: none; }
-.sm-check .box svg { width: 13px; height: 13px; stroke: #fff; stroke-width: 3; fill: none; stroke-linecap: round; stroke-linejoin: round; opacity: 0; transform: scale(.6); transition: opacity .12s, transform .12s; }
-.sm-check input:checked + .box { background: #0f7a6d; border-color: #0f7a6d; }
-.sm-check input:checked + .box svg { opacity: 1; transform: scale(1); }
-.sm-check:has(input:checked) { background: #e7f3f1; border-color: #0f7a6d; color: #0d5a52; }
-.sm-check input:focus-visible + .box { outline: 3px solid rgba(15, 122, 109, .35); outline-offset: 1px; }
-.sm-clear { display: inline-flex; align-items: center; gap: 7px; height: 40px; padding: 0 16px; border: 1.5px solid #e2b4ae; background: #fff; color: #b3261e; border-radius: 10px; font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; transition: background .12s; }
-.sm-clear:hover { background: #fdeceb; }
-.sm-clear svg { width: 13px; height: 13px; stroke: currentColor; stroke-width: 2.6; fill: none; stroke-linecap: round; }
-.sm-seg { display: inline-flex; height: 40px; padding: 3px; gap: 2px; border: 1px solid #cfdcd9; border-radius: 11px; background: #eef3f2; }
-.sm-seg button { border: 0; background: transparent; padding: 0 16px; border-radius: 8px; font: inherit; font-size: 13px; font-weight: 700; color: #4b5d6b; cursor: pointer; white-space: nowrap; }
-.sm-seg button.on { background: #fff; color: #0d5a52; box-shadow: 0 1px 3px rgba(0, 0, 0, .16); }
-`;
-
 const BUCKET_OPTIONS = [
   ['', 'All statuses'],
   ['not_yet_due', 'Not Yet Due'],
@@ -127,7 +109,6 @@ export default function Summary() {
 
   return (
     <div>
-      <style>{SM_CSS}</style>
       <div className="page-header">
         <div>
           <h1>{readOnly ? 'Past Due Summary' : 'Summary'}{selectedCompany ? ` — ${selectedCompany.name}` : ''}</h1>
