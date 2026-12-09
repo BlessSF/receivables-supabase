@@ -392,6 +392,16 @@ function PaymentSheet({ entry, e, taxPercent, payments, only, onClose }) {
   const isCharge = false; // Company Charges have Tax W/H like HMOs
   const soa = r2(n(e.amount) + n(e.surcharge) - n(e.rebate)); // Amount in SOA
   const lines = paymentBreakdown(e, payments, taxPercent, isCharge);
+  // Provider Excess / Concern / Discount typed in the Ledger row that belong to no payment (all payments were entered with a net
+  // amount): the Ledger already takes them off the Receivable, so they are shown on the LAST payment under their own name
+  // (Concern Amount, Discount ...) and are part of its Net amount, so the remaining balance agrees with the Ledger.
+  const left = (field, key) => Math.max(0, r2(n(e[field]) - lines.reduce((t, l) => t + l[key], 0)));
+  const ex = { pe: left('provider_excess', 'pe'), ca: left('concern_amount', 'ca'), dc: left('disc_amount', 'dc') };
+  const exTotal = r2(ex.pe + ex.ca + ex.dc);
+  if (exTotal > 0.009 && lines.length) {
+    const k = lines.length - 1;
+    lines[k] = { ...lines[k], pe: r2(lines[k].pe + ex.pe), ca: r2(lines[k].ca + ex.ca), dc: r2(lines[k].dc + ex.dc), net: r2(lines[k].net + exTotal) };
+  }
   let cum = 0;
   const blocks = payments.map((p, i) => {
     const prev = i === 0 ? null : Math.max(0, r2(soa - cum)); // "Previous Amount": what was still open before this payment
