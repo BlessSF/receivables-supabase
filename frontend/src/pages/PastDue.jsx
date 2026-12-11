@@ -40,6 +40,7 @@ export default function PastDue() {
   if (!data) return <div className="loading-state">Loading past due accounts…</div>;
 
   const entries = data.entries || [];
+  const maxDays = Math.max(1, ...entries.map((r) => r.days || 0));
   const overall = entries.reduce((t, r) => t + Number(r.balance || 0), 0);
   const open = (r) => navigate(`/ledger?company_id=${r.company_id}&entry=${r.id}`);
 
@@ -94,7 +95,12 @@ export default function PastDue() {
                     <td>{r.soa_number || '—'}</td>
                     <td>{fdate(r.billing_date)}</td>
                     <td>{fdate(r.due)}</td>
-                    <td className="text-right"><span className={`pd-days ${sevOf(r.days)}`}>{r.days} days</span></td>
+                    <td className="pd-age-cell">
+                      <div className={`pd-age ${sevOf(r.days)}`}>
+                        <span className="pd-age-num">{r.days}<small>days</small></span>
+                        <span className="pd-age-bar"><i style={{ width: `${Math.max(6, Math.round((r.days / maxDays) * 100))}%` }} /></span>
+                      </div>
+                    </td>
                     <td className="text-right num pd-amt">{peso(r.balance)}</td>
                   </tr>
                 ))}

@@ -2688,10 +2688,16 @@ table:has(.xtra-cell) thead th:nth-child(10) { box-shadow: inset 1px 0 0 #cfdcd9
 .pd-table th:not(:first-child), .pd-table td:not(:first-child) { border-left: 1px solid #edf1f0; }
 .pd-co { font-weight: 700; color: #1b2a3a; }
 .pd-amt { font-weight: 700; color: #14202c; }
-.pd-days { display: inline-block; min-width: 74px; text-align: center; padding: 3px 10px; border-radius: 999px; font-size: 12px; font-weight: 800; font-variant-numeric: tabular-nums; }
-.pd-sev-high { background: #fde4e1; color: #a1160a; }
-.pd-sev-mid { background: #ffe9cc; color: #9a5200; }
-.pd-sev-low { background: #fff4c7; color: #7a5b00; }
+/* days past due: number + a bar sized to the oldest entry on the page */
+.pd-age-cell { width: 190px; }
+.pd-age { display: flex; flex-direction: column; gap: 5px; }
+.pd-age-num { font-size: 17px; font-weight: 800; line-height: 1; color: var(--c); font-variant-numeric: tabular-nums; text-align: right; }
+.pd-age-num small { font-size: 11px; font-weight: 700; margin-left: 4px; color: #7b8794; letter-spacing: .03em; text-transform: uppercase; }
+.pd-age-bar { display: block; height: 6px; border-radius: 999px; background: #eceff1; overflow: hidden; }
+.pd-age-bar i { display: block; height: 100%; border-radius: 999px; background: var(--c); }
+.pd-sev-high { --c: #c62828; }
+.pd-sev-mid { --c: #e07b00; }
+.pd-sev-low { --c: #c9a100; }
 .pd-row { cursor: pointer; }
 .pd-row:hover td, .pd-row:focus-visible td { background: #eef7f5; }
 .pd-row:focus-visible { outline: 2px solid #0f7a6d; outline-offset: -2px; }
