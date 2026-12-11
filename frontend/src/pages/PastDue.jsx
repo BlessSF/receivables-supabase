@@ -10,7 +10,7 @@ const GROUPS = [
   { key: 'HMO', label: 'HMO', cls: 'pd-hmo' },
   { key: 'OTHER', label: 'Other companies', cls: 'pd-other' },
 ];
-const groupOf = (r) => (r.account_type === 'HMO' ? 'HMO' : r.account_type === 'CHARGE' ? 'CHARGE' : 'OTHER');
+const groupOf = (r, types) => { const t = r.account_type || types[r.company_id]; return t === 'HMO' ? 'HMO' : t === 'CHARGE' ? 'CHARGE' : 'OTHER'; };
 const sevOf = (d) => (d >= 90 ? 'pd-sev-high' : d >= 30 ? 'pd-sev-mid' : 'pd-sev-low');
 
 export default function PastDue() {
@@ -19,20 +19,22 @@ export default function PastDue() {
   const readOnly = isExecutive(user);
   const [data, setData] = useState(null);
   const [err, setErr] = useState('');
+  const [types, setTypes] = useState({});
 
   useEffect(() => {
     api.getPastDue().then((r) => setData(r.data)).catch((e) => setErr(e.message));
+    api.getCompanies().then((r) => setTypes(Object.fromEntries((r.data || []).map((c) => [c.id, c.account_type])))).catch(() => {});
   }, []);
 
   const groups = useMemo(() => {
     const entries = data?.entries || [];
     return GROUPS.map((g) => {
-      const list = entries.filter((r) => groupOf(r) === g.key).sort((a, b) => b.days - a.days || Number(b.balance) - Number(a.balance));
+      const list = entries.filter((r) => groupOf(r, types) === g.key).sort((a, b) => b.days - a.days || Number(b.balance) - Number(a.balance));
       const total = list.reduce((t, r) => t + Number(r.balance || 0), 0);
       const companies = new Set(list.map((r) => r.company_id)).size;
       return { ...g, list, total, companies, oldest: list.length ? list[0].days : 0 };
     }).filter((g) => g.list.length > 0);
-  }, [data]);
+  }, [data, types]);
 
   if (err) return <div className="flash flash-error">{err}</div>;
   if (!data) return <div className="loading-state">Loading past due accounts…</div>;
