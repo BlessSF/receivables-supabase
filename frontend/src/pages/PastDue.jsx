@@ -1,8 +1,17 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { api } from '../api';
 import { peso, fdate, isExecutive } from '../utils';
 import { useAuth } from '../AuthContext';
+
+// the groups shown on the page, in this order
+const GROUPS = [
+  { key: 'CHARGE', label: 'Charge to Company', cls: 'pd-charge' },
+  { key: 'HMO', label: 'HMO', cls: 'pd-hmo' },
+  { key: 'OTHER', label: 'Other companies', cls: 'pd-other' },
+];
+const groupOf = (r) => (r.account_type === 'HMO' ? 'HMO' : r.account_type === 'CHARGE' ? 'CHARGE' : 'OTHER');
+const sevOf = (d) => (d >= 90 ? 'pd-sev-high' : d >= 30 ? 'pd-sev-mid' : 'pd-sev-low');
 
 export default function PastDue() {
   const navigate = useNavigate();
@@ -15,66 +24,97 @@ export default function PastDue() {
     api.getPastDue().then((r) => setData(r.data)).catch((e) => setErr(e.message));
   }, []);
 
+  const groups = useMemo(() => {
+    const entries = data?.entries || [];
+    return GROUPS.map((g) => {
+      const list = entries.filter((r) => groupOf(r) === g.key).sort((a, b) => b.days - a.days || Number(b.balance) - Number(a.balance));
+      const total = list.reduce((t, r) => t + Number(r.balance || 0), 0);
+      const companies = new Set(list.map((r) => r.company_id)).size;
+      return { ...g, list, total, companies, oldest: list.length ? list[0].days : 0 };
+    }).filter((g) => g.list.length > 0);
+  }, [data]);
+
   if (err) return <div className="flash flash-error">{err}</div>;
   if (!data) return <div className="loading-state">Loading past due accounts…</div>;
 
-  const byCompany = Object.entries(data.by_company);
+  const entries = data.entries || [];
+  const overall = entries.reduce((t, r) => t + Number(r.balance || 0), 0);
+  const open = (r) => navigate(`/ledger?company_id=${r.company_id}&entry=${r.id}`);
 
   return (
     <div>
       <div className="page-header">
         <div>
           <h1>Past Due Accounts</h1>
-          <div className="subtitle">Balances whose due date has already passed</div>
+          <div className="subtitle">Balances whose due date has already passed — longest overdue first{readOnly ? '' : ' (click a row to open it in the Ledger)'}</div>
         </div>
       </div>
 
-      <div className="kpi-grid">
-        <div className="kpi-card accent-red">
-          <div className="kpi-label">Total Past Due</div>
-          <div className="kpi-value">{peso(data.total)}</div>
-          <div className="kpi-sub">{data.entries.length} past due entries across {byCompany.length} companies</div>
+      <div className="pd-kpis">
+        <div className="pd-kpi pd-kpi-all">
+          <div className="pd-kpi-label">Overall past due</div>
+          <div className="pd-kpi-value">{peso(overall)}</div>
+          <div className="pd-kpi-sub">{entries.length} entr{entries.length === 1 ? 'y' : 'ies'} · {new Set(entries.map((r) => r.company_id)).size} accounts</div>
         </div>
+        {groups.map((g) => (
+          <div key={g.key} className={`pd-kpi ${g.cls}`}>
+            <div className="pd-kpi-label">{g.label}</div>
+            <div className="pd-kpi-value">{peso(g.total)}</div>
+            <div className="pd-kpi-sub">{g.list.length} entr{g.list.length === 1 ? 'y' : 'ies'} · {g.companies} account{g.companies === 1 ? '' : 's'} · oldest {g.oldest} days</div>
+          </div>
+        ))}
       </div>
 
-      <div className="panel">
-        <h2>Past due by company</h2>
-        <div className="table-wrap">
-          <table className="data-table">
-            <thead><tr><th>Company</th><th className="text-right">Past Due Amount</th></tr></thead>
-            <tbody>
-              {byCompany.length === 0 && <tr><td colSpan={2} className="empty-state">Nothing is past due right now.</td></tr>}
-              {byCompany.map(([name, total]) => (
-                <tr key={name}><td>{name}</td><td className="text-right num">{peso(total)}</td></tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </div>
+      {entries.length === 0 && <div className="panel"><div className="empty-state">Nothing is past due right now.</div></div>}
 
-      <div className="panel">
-        <h2>Past due entries</h2>
-        <div className="table-wrap">
-          <table className="data-table">
-            <thead>
-              <tr><th>Company</th><th>SOA #</th><th>Billing Date</th><th>Due Date</th><th className="text-right">Days Past Due</th><th className="text-right">Balance</th></tr>
-            </thead>
-            <tbody>
-              {data.entries.length === 0 && <tr><td colSpan={6} className="empty-state">Nothing is past due right now.</td></tr>}
-              {data.entries.map((r) => (
-                <tr key={r.id} {...(readOnly ? {} : { className: 'clickable-row', title: 'Open this entry in the Ledger', onClick: () => navigate(`/ledger?company_id=${r.company_id}&entry=${r.id}`) })}>
-                  <td className={readOnly ? '' : 'row-link'}>{r.company_name}</td>
-                  <td>{r.soa_number || '—'}</td>
-                  <td>{fdate(r.billing_date)}</td>
-                  <td>{fdate(r.due)}</td>
-                  <td className="text-right num">{r.days}</td>
-                  <td className="text-right num">{peso(r.balance)}</td>
+      {groups.map((g) => (
+        <div key={g.key} className={`panel pd-panel ${g.cls}`}>
+          <div className="pd-head">
+            <span className="pd-name">{g.label}<i>{g.list.length}</i></span>
+            <span className="pd-head-total">Total past due <b>{peso(g.total)}</b></span>
+          </div>
+          <div className="table-wrap">
+            <table className="data-table pd-table">
+              <thead>
+                <tr>
+                  <th>Account</th><th>SOA #</th><th>Billing Date</th><th>Due Date</th>
+                  <th className="text-right">Days Past Due</th><th className="text-right">Past Due Amount</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {g.list.map((r) => (
+                  <tr
+                    key={r.id}
+                    className={readOnly ? '' : 'pd-row'}
+                    {...(readOnly ? {} : { tabIndex: 0, title: 'Open this entry in the Ledger', onClick: () => open(r), onKeyDown: (e) => { if (e.key === 'Enter') open(r); } })}
+                  >
+                    <td className="pd-co">{r.company_name}{!readOnly && <span className="pd-go">Open ledger <b>→</b></span>}</td>
+                    <td>{r.soa_number || '—'}</td>
+                    <td>{fdate(r.billing_date)}</td>
+                    <td>{fdate(r.due)}</td>
+                    <td className="text-right"><span className={`pd-days ${sevOf(r.days)}`}>{r.days} days</span></td>
+                    <td className="text-right num pd-amt">{peso(r.balance)}</td>
+                  </tr>
+                ))}
+              </tbody>
+              <tfoot>
+                <tr><td colSpan={5}>TOTAL {g.label.toUpperCase()}</td><td className="text-right num">{peso(g.total)}</td></tr>
+              </tfoot>
+            </table>
+          </div>
         </div>
-      </div>
+      ))}
+
+      {entries.length > 0 && (
+        <div className="pd-grand">
+          <div className="pd-grand-rows">
+            {groups.map((g) => (
+              <div key={g.key} className={`pd-grand-row ${g.cls}`}><span>{g.label}</span><b>{peso(g.total)}</b></div>
+            ))}
+          </div>
+          <div className="pd-grand-total"><span>Overall total past due</span><b>{peso(overall)}</b></div>
+        </div>
+      )}
     </div>
   );
 }
