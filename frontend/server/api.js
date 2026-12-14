@@ -12,6 +12,7 @@ import { computeMain } from './mainCalc.js';
 import { combinedAllowed, combinedNames, combinedReport, isExcludedHmo, saveHmoScopes } from './combined.js';
 import { HttpError, jsonExit, getQuery, getJsonBody, sendJson } from './http.js';
 import { readSession, sessionCookie, renewCookie, clearCookie, attemptLogin, makeAuth } from './auth.js';
+import { lockSecondsLeft, recordFailure, clearFailures, lockMessage } from './loginLock.js';
 import { toInt, toFloat, trim, truthy, elvis, round } from './php.js';
 import { typedRoom, typedTax, paymentBreakdown } from '../src/taxMath.js';
 import { monthKey, addMonthsKey, currentMonthKey, billingMonthKey, monthLabel } from './dates.js';
@@ -20,7 +21,7 @@ import { buildMonthlyReport } from './monthly.js';
 import { parseSoa, matchHmo } from './soa.js';
 import {
   daysOverdue, agingBucket, agingRangeFromRequest, agingInRange, makeImplicitDue, dueOf,
-  agingGraceDays, agingGraceEnabled, paymentTermsMonths, makeDueMonth, reportFollowBillingDate, reportLineLevel, autoCoveredPeriodEnabled, coveredPeriodRules, agingGraceSavedDays, taxWithheldPercent, getSetting, setSetting, soaNumberConflicts, soaNumberHolder, recordSoaNumberUsed, releaseSoaForEntry,
+  agingGraceDays, agingGraceEnabled, paymentTermsMonths, autoCoveredPeriodEnabled, coveredPeriodRules, agingGraceSavedDays, taxWithheldPercent, getSetting, setSetting, soaNumberConflicts, soaNumberHolder, recordSoaNumberUsed, releaseSoaForEntry,
   nextSoaNumber, branchWhere, branchWhereStandalone, canAccessCompany, syncLedgerCompanyNames,
 } from './lib.js';
 
@@ -33,16 +34,16 @@ const sum = (rows, key) => rows.reduce((t, r) => t + toFloat(r[key]), 0);
 
 // Sidebar pages a role may be given (Settings > Users > Sidebar access). Admin always sees everything.
 // A role can only be switched on/off inside its own list; pages outside it stay closed for that role.
-const NAV_PAGES = ['/', '/summary', '/reports-by-month', '/companies', '/hmos', '/company-charges', '/billing', '/ledger', '/discounts', '/deductions', '/aging', '/past-due', '/soa-tracker', '/monitoring',
+const NAV_PAGES = ['/', '/summary', '/reports-by-month', '/companies', '/hmos', '/company-charges', '/billing', '/ledger', '/discounts', '/aging', '/past-due', '/soa-tracker', '/monitoring',
   '/payables/cash-position', '/payables/main', '/payables/running', '/payables/pdc', '/payables/record', '/payables/titles', '/combined'];
 // '/combined' (HMO across both branches) is only for Admin and Accounting.
 const NAV_NO_COMBINED = NAV_PAGES.filter((p) => p !== '/combined');
 // Payables pages start switched OFF for every role except Admin until Admin / Executive ticks them.
-const NAV_DEFAULT_OFF = NAV_PAGES.filter((p) => p.startsWith('/payables') || p === '/discounts' || p === '/deductions'); // Discounts / Deductions: Admin ticks it per role (Users > Sidebar access)
+const NAV_DEFAULT_OFF = NAV_PAGES.filter((p) => p.startsWith('/payables') || p === '/discounts'); // Discounts: Admin ticks it per role (Users > Sidebar access)
 // Every role can be given every page. NAV_DEFAULT is what a role has until Admin / Executive changes it.
 const NAV_BASE = { accounting: NAV_PAGES, branch: NAV_NO_COMBINED, staff: NAV_NO_COMBINED, executive: NAV_NO_COMBINED };
 const NAV_DEFAULT = {
-  accounting: NAV_PAGES.filter((p) => !NAV_DEFAULT_OFF.includes(p) || p === '/discounts' || p === '/deductions'),
+  accounting: NAV_PAGES.filter((p) => !NAV_DEFAULT_OFF.includes(p) || p === '/discounts'),
   branch: NAV_NO_COMBINED.filter((p) => !NAV_DEFAULT_OFF.includes(p)),
   staff: ['/', '/reports-by-month', '/companies', '/hmos', '/company-charges', '/billing', '/ledger'],
   executive: ['/', '/summary', '/past-due', '/aging', '/reports-by-month', '/ledger', '/payables/cash-position'],
@@ -56,9 +57,8 @@ const NAV_PAGE_ACTIONS = {
   '/hmos': ['get_hmos', 'get_hmo', 'get_companies'],
   '/company-charges': ['get_companies'],
   '/billing': ['get_billing', 'save_billing', 'parse_soa', 'post_billing', 'get_settings', 'get_companies'],
-  '/ledger': ['get_ledger', 'inline_update_ledger', 'get_companies', 'get_payments', 'add_payment', 'update_payment', 'set_payment_tax', 'delete_payment', 'add_payment_proof', 'delete_payment_proof', 'get_payment_proof'],
+  '/ledger': ['get_ledger', 'inline_update_ledger', 'get_companies', 'get_payments', 'add_payment', 'update_payment', 'delete_payment', 'add_payment_proof', 'delete_payment_proof', 'get_payment_proof'],
   '/discounts': ['get_discounts', 'get_companies'],
-  '/deductions': ['get_deductions', 'get_companies'],
   '/aging': ['get_aging', 'get_companies'],
   '/past-due': ['get_past_due', 'get_companies'],
   '/soa-tracker': ['get_soa_tracker', 'soa_generate', 'soa_update_entry', 'soa_delete', 'soa_check', 'get_companies'],
@@ -172,7 +172,7 @@ async function userPayload(u) {
 // and edit only the three payment fields of a ledger row.
 const STAFF_ACTIONS = new Set([
   'get_dashboard', 'get_company_dashboard', 'get_companies', 'get_ledger', 'inline_update_ledger', 'get_monthly_report',
-  'get_payments', 'add_payment', 'update_payment', 'set_payment_tax', 'delete_payment', 'add_payment_proof', 'delete_payment_proof', 'get_payment_proof',
+  'get_payments', 'add_payment', 'update_payment', 'delete_payment', 'add_payment_proof', 'delete_payment_proof', 'get_payment_proof',
   'get_billing', 'save_billing', 'parse_soa', 'post_billing', 'get_settings', // Billing: open, import SOA, post (no void)
   'get_hmos', 'get_hmo', // Companies / HMOs pages are view-only for staff
   'get_payables', 'save_payable', 'get_main_fund', 'get_main_day', 'save_main_fund', 'get_cash_position', 'save_cash_position', 'save_account_titles', 'add_payables_bulk', 'set_payable_status', 'set_payable_release', 'clear_released_payable', 'delete_payable', 'clear_payables', 'get_pdc_tracker', 'save_pdc_amount', 'save_pdc_item', 'save_pdc_bulk', 'set_pdc_paid', 'manage_pdc_item', // Payables: each action still checks Sidebar access
@@ -183,7 +183,7 @@ const STAFF_EDITABLE_FIELDS = ['payment_date', 'check_ref', 'paid_amount'];
 const EXECUTIVE_ACTIONS = new Set([
   'get_exec_dashboard', 'get_summary', 'get_companies', 'get_aging', 'get_past_due', 'get_settings',
   'get_monthly_report', 'get_ledger', 'inline_update_ledger', 'quick_add_ledger', 'set_tax_off', 'delete_ledger',
-  'get_payments', 'add_payment', 'update_payment', 'set_payment_tax', 'delete_payment', 'add_payment_proof', 'delete_payment_proof', 'get_payment_proof',
+  'get_payments', 'add_payment', 'update_payment', 'delete_payment', 'add_payment_proof', 'delete_payment_proof', 'get_payment_proof',
   'get_users', 'create_user', 'update_user', 'delete_user', 'get_audit', 'get_deleted', 'restore_deleted',
   'get_branch_sites', 'save_branch_sites', 'get_nav_access', 'save_nav_access', 'change_user_role', 'save_user_modules',
   'get_payables', 'save_payable', 'get_main_fund', 'get_main_day', 'save_main_fund', 'get_cash_position', 'save_cash_position', 'save_account_titles', 'add_payables_bulk', 'set_payable_status', 'set_payable_release', 'clear_released_payable', 'delete_payable', 'clear_payables', 'get_pdc_tracker', 'save_pdc_amount', 'save_pdc_item', 'save_pdc_bulk', 'set_pdc_paid', 'manage_pdc_item',
@@ -220,8 +220,6 @@ async function paymentsEnabled() {
     }
     // Net amount processed of a payment (the amount typed in the Payments popup). NULL = an older payment that only has the amount received.
     await exec('ALTER TABLE ledger_payments ADD COLUMN IF NOT EXISTS net_amount NUMERIC(15,2) NULL');
-    // tax_manual: the Tax W/H of this payment was typed by the user (not worked out from the tax %).
-    await exec('ALTER TABLE ledger_payments ADD COLUMN IF NOT EXISTS tax_manual BOOLEAN NOT NULL DEFAULT FALSE');
     payExtrasReady = true;
   }
   return ok;
@@ -268,23 +266,14 @@ async function paymentMath(entryId, p) {
   const e = await one('SELECT c.account_type FROM ledger_entries l JOIN companies c ON c.id = l.company_id WHERE l.id = ?', [entryId]);
   const pct = await taxWithheldPercent();
   const ded = p.pe_amount + p.ca_amount + p.dc_amount;
-  if (p.tax_manual) {
-    // Manual tax: exactly what was typed. Net amount processed = received + tax + deductions (same formula as Auto).
-    const entryAmount = toFloat(await scalar('SELECT amount FROM ledger_entries WHERE id = ?', [entryId]));
-    if (p.manual_tax > entryAmount + 0.009) jsonExit({ ok: false, error: 'The Tax W/H you typed is more than the SOA amount. Please check it.' }, 400);
-    if (p.recv) return { net: round(p.amount + p.manual_tax + ded, 2), tax: p.manual_tax, received: p.amount };
-    const mBase = round(p.net - ded, 2);
-    if (!(mBase - p.manual_tax > 0)) jsonExit({ ok: false, error: 'The deductions and tax are as much as the net amount processed. Check the amounts.' }, 400);
-    return { net: p.net, tax: p.manual_tax, received: round(mBase - p.manual_tax, 2) };
-  }
   if (p.recv) {
     // Paid (received) typed: tax = received x tax% / (100 - tax%), net = received + tax + deductions (same as the Excel)
-    const tax = (!p.pay_tax || pct <= 0 || pct >= 100) ? 0 : round(p.amount * pct / (100 - pct), 2);
+    const tax = (e.account_type === 'CHARGE' || !p.pay_tax || pct <= 0 || pct >= 100) ? 0 : round(p.amount * pct / (100 - pct), 2);
     return { net: round(p.amount + tax + ded, 2), tax, received: p.amount };
   }
   const base = round(p.net - ded, 2);
   if (!(base > 0)) jsonExit({ ok: false, error: 'The deductions are as much as the net amount processed. Check the amounts.' }, 400);
-  const tax = (!p.pay_tax) ? 0 : round(base * pct / 100, 2);
+  const tax = (e.account_type === 'CHARGE' || !p.pay_tax) ? 0 : round(base * pct / 100, 2);
   return { net: p.net, tax, received: round(base - tax, 2) };
 }
 
@@ -326,25 +315,19 @@ async function ensureTaxOffColumn() {
        ${hasPays ? `LEFT JOIN (SELECT ledger_entry_id, SUM(tax_amount) AS t, SUM(amount) AS a, SUM(net_amount - pe_amount - ca_amount - dc_amount) AS b
                   FROM ledger_payments WHERE net_amount IS NOT NULL GROUP BY ledger_entry_id) p ON p.ledger_entry_id = l.id` : ''}`);
     for (const r of rows) {
-      const tax = taxFromTotals(r, false, pct, { tax: toFloat(r.net_tax), recv: toFloat(r.net_recv), base: toFloat(r.net_base) });
+      const tax = taxFromTotals(r, r.account_type === 'CHARGE', pct, { tax: toFloat(r.net_tax), recv: toFloat(r.net_recv), base: toFloat(r.net_base) });
       const [receivable, balance] = recalcRow({ ...r, tax_withheld: tax });
       if (Math.abs(tax - toFloat(r.tax_withheld)) < 0.001 && Math.abs(receivable - toFloat(r.receivable_amount)) < 0.001 && Math.abs(balance - toFloat(r.balance)) < 0.001) continue;
       await exec('UPDATE ledger_entries SET tax_withheld = ?, receivable_amount = ?, balance = ? WHERE id = ?', [tax, receivable, balance, r.id]);
     }
     await setSetting('tax_model', 'paid-v2');
   }
-  // Company Charges now have Tax W/H like HMOs. Once, switch it OFF on the entries that already exist, so their figures do not
-  // change; turn it on per entry (or with "Tax W/H: select entries"). New Charge entries start with it ON, like HMO entries.
-  if ((await getSetting('charge_tax_v1', '')) !== 'done') {
-    await exec("UPDATE ledger_entries SET tax_off = TRUE WHERE company_id IN (SELECT id FROM companies WHERE account_type = 'CHARGE')");
-    await setSetting('charge_tax_v1', 'done');
-  }
   taxOffReady = true;
 }
 
 async function autoTaxFor(row) {
   const acctType = await scalar('SELECT account_type FROM companies WHERE id = ?', [toInt(row.company_id)]);
-  return entryTaxFor(row, false, await taxWithheldPercent()); // Company Charges have Tax W/H like HMOs
+  return entryTaxFor(row, acctType === 'CHARGE', await taxWithheldPercent());
 }
 
 /** Paid / Payment Date / Check Ref / Balance of a row = the total and the latest of its payments. */
@@ -382,10 +365,8 @@ async function mirrorRowToPayments(id) {
     if (paid <= 0.009 && !row.payment_date && !row.check_ref) {
       await exec('DELETE FROM ledger_payments WHERE id = ?', [pays[0].id]);
     } else {
-      // A changed Paid amount starts the tax over (Auto). An unchanged one keeps the payment's saved tax, including a manual one.
-      const same = Math.abs(toFloat((await one('SELECT amount FROM ledger_payments WHERE id = ?', [pays[0].id]))?.amount) - paid) < 0.005;
       await exec(
-        `UPDATE ledger_payments SET amount = ?, ${same ? '' : 'net_amount = NULL, tax_amount = 0, tax_manual = FALSE,'} payment_date = ?, check_ref = ?, check_date = ?, payment_method = ?,
+        `UPDATE ledger_payments SET amount = ?, net_amount = NULL, tax_amount = 0, payment_date = ?, check_ref = ?, check_date = ?, payment_method = ?,
                 payment_method_bank = ?, payment_method_other = ? WHERE id = ?`,
         [paid, row.payment_date, row.check_ref, row.check_date, row.payment_method, row.payment_method_bank, row.payment_method_other, pays[0].id]);
     }
@@ -428,9 +409,6 @@ function cleanPayment(input) {
   out.ca_amount = ded(input.concern_amount);
   out.dc_amount = ded(input.disc_amount);
   out.pay_tax = input.pay_tax === undefined || input.pay_tax === null ? true : truthy(input.pay_tax);
-  // Manual Tax W/H: the typed amount IS the tax of this payment (no tax % involved)
-  out.tax_manual = truthy(input.tax_manual);
-  out.manual_tax = out.tax_manual ? Math.max(0, round(toFloat(input.manual_tax), 2)) : 0;
   out.recv = input.mode === 'received'; // the amount typed is what was RECEIVED (Paid); the net amount processed is worked out from it
   out.net = out.amount; // otherwise what was typed is the NET amount processed
   return out;
@@ -904,7 +882,6 @@ const actions = {
     const rows = await all(sql, params);
     const due = await makeImplicitDue();
     const terms = await paymentTermsMonths();
-    const dueMonth = await makeDueMonth(); // same due rule as Reports by Month (Billing Date switch or payment terms)
     const payMap = await paymentsByEntry(); // each payment counts in the month it was received
 
     const blank = () => ({ billed: 0, collected: 0, outstanding: 0, past_due: 0, past_due_count: 0, entries: 0, open_count: 0 });
@@ -937,7 +914,7 @@ const actions = {
         id: toInt(r.id), company_id: toInt(r.company_id), company_name: r.company_name, account_type: r.account_type,
         soa_number: r.soa_number || '', period_from: r.period_from, period_to: r.period_to, billing_date: r.billing_date,
         amount: toFloat(r.amount), paid_amount: toFloat(r.paid_amount), balance: bal, due_date: dd, days: daysOverdue(dd),
-        basis: dueMonth.basis(r, monthLabel),
+        basis: r.due_date ? 'its own Due Date' : bk ? `billed ${monthLabel(bk)} + ${terms} month${terms === 1 ? '' : 's'}` : 'billing date',
       };
     };
     const pdAdd = (r, bal) => {
@@ -949,7 +926,7 @@ const actions = {
         id: toInt(r.id), company_id: toInt(r.company_id), company_name: r.company_name, account_type: r.account_type,
         soa_number: r.soa_number || '', period_from: r.period_from, period_to: r.period_to, billing_date: r.billing_date,
         balance: bal, due_date: dd, days: daysOverdue(dd),
-        basis: dueMonth.basis(r, monthLabel),
+        basis: r.due_date ? 'its own Due Date' : bk ? `billed ${monthLabel(bk)} + ${terms} month${terms === 1 ? '' : 's'}` : 'billing date',
       });
     };
     // unpaid balance whose DUE DATE falls in the selected month (not the covered period)
@@ -1002,7 +979,8 @@ const actions = {
       }
       if (open) {
         // same rule as Reports by Month: its own Due Date, else its billing month + the payment terms (Settings)
-        const dk = dueMonth.key(r);
+        const bk = billingMonthKey(r);
+        const dk = r.due_date ? monthKey(r.due_date) : (bk ? addMonthsKey(bk, terms) : null);
         const dueYm = dk ? { y: toInt(dk.slice(0, 4)), m: toInt(dk.slice(5, 7)) } : null;
         if (inPeriod(dueYm)) {
           dueIn.total += bal; dueIn.count++;
@@ -1069,7 +1047,7 @@ const actions = {
       view, year, month, fm,
       period: withRate(period),
       due_in: dueIn,
-      payment_terms: terms, follow_billing_date: dueMonth.followBilling,
+      payment_terms: terms,
       past_due_list: pdList.sort((a, b) => (b.days ?? 0) - (a.days ?? 0) || b.balance - a.balance).slice(0, 500),
       billed_list: billedList.sort((a, b) => b.amount - a.amount).slice(0, 500),
       collected_list: collList.sort((a, b) => (parseDate(b.payment_date) ?? 0) - (parseDate(a.payment_date) ?? 0) || b.amount - a.amount).slice(0, 500),
@@ -1351,7 +1329,7 @@ const actions = {
         const mine = grouped.get(k);
         if (!mine) continue;
         payAmounts.set(k, mine.map((x) => toFloat(x.amount)));
-        payNets.set(k, paymentBreakdown(ent, mine, pct, false).map((line) => line.net));
+        payNets.set(k, paymentBreakdown(ent, mine, pct, ent.account_type === 'CHARGE').map((line) => line.net));
       }
     }
     for (const r of entries) {
@@ -1364,12 +1342,6 @@ const actions = {
       r.pay_base = pt ? pt.b : 0; // the part of the SOA they cover after deductions
     }
     for (const r of entries) r.payment_count = payCounts.get(String(r.id)) || 0;
-    // entries whose payment has a Tax W/H typed by the user (the Ledger shows a "manual" tag)
-    const manualTax = new Map();
-    if (paymentsOn && entries.length) {
-      (await all('SELECT ledger_entry_id, COALESCE(SUM(tax_amount), 0) AS t FROM ledger_payments WHERE tax_manual GROUP BY ledger_entry_id')).forEach((x) => manualTax.set(String(x.ledger_entry_id), round(toFloat(x.t), 2)));
-    }
-    for (const r of entries) { r.pay_manual = manualTax.has(String(r.id)); r.pay_manual_total = manualTax.get(String(r.id)) || 0; }
     // proof of payment files of each row (names only; the file itself opens through get_payment_proof)
     for (const r of entries) r.proofs = [];
     if (paymentsOn && entries.length) {
@@ -1485,6 +1457,7 @@ const actions = {
       const row = await one('SELECT l.*, c.account_type AS acct_type, c.name AS co_name FROM ledger_entries l JOIN companies c ON c.id = l.company_id WHERE l.id = ?', [id]);
       if (!row) continue;
       await requireCompanyAccess(auth, toInt(row.company_id));
+      if (row.acct_type === 'CHARGE') continue; // Charge to Company accounts never have Tax W/H
       if (!who) who = row.co_name || row.company_name || '';
       const tax = await entryTaxFor({ ...row, id, tax_off: off }, false, pct);
       row.tax_withheld = tax;
@@ -1524,41 +1497,13 @@ const actions = {
     await mirrorRowToPayments(id);
     const math = await paymentMath(id, p);
     await exec(
-      `INSERT INTO ledger_payments (ledger_entry_id, payment_date, amount, check_ref, check_date, payment_method, payment_method_bank, payment_method_other, remarks, pe_amount, ca_amount, dc_amount, tax_amount, net_amount, tax_manual)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      [id, p.payment_date, math.received, p.check_ref, p.check_date, p.payment_method, p.payment_method_bank, p.payment_method_other, p.remarks, p.pe_amount, p.ca_amount, p.dc_amount, math.tax, math.net, !!p.tax_manual]);
+      `INSERT INTO ledger_payments (ledger_entry_id, payment_date, amount, check_ref, check_date, payment_method, payment_method_bank, payment_method_other, remarks, pe_amount, ca_amount, dc_amount, tax_amount, net_amount)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [id, p.payment_date, math.received, p.check_ref, p.check_date, p.payment_method, p.payment_method_bank, p.payment_method_other, p.remarks, p.pe_amount, p.ca_amount, p.dc_amount, math.tax, math.net]);
     await shiftEntryDeductions(id, p.pe_amount, p.ca_amount, p.dc_amount);
     const newId = toInt(await scalar('SELECT id FROM ledger_payments WHERE ledger_entry_id = ? ORDER BY id DESC LIMIT 1', [id]));
     const row = await syncRowFromPayments(id);
     return { ok: true, row, payment_id: newId, data: await paymentsReply(id) };
-  },
-
-  // Type the Tax W/H of an entry that has ONE payment straight in the Ledger (tax = null / empty: back to Auto).
-  // With two or more payments the tax is set on each payment in the payments window.
-  async set_payment_tax(input, auth) {
-    const id = toInt(input.ledger_entry_id);
-    const cid = await scalar('SELECT company_id FROM ledger_entries WHERE id = ?', [id]);
-    if (!cid) jsonExit({ ok: false, error: 'Entry not found.' }, 404);
-    await requireCompanyAccess(auth, toInt(cid));
-    if (!(await paymentsEnabled())) jsonExit({ ok: false, error: 'Payments are not set up yet.' }, 400);
-    const manual = !(input.tax === null || input.tax === undefined || trim(String(input.tax)) === '');
-    const typed = manual ? Math.max(0, round(toFloat(input.tax), 2)) : 0;
-    let pays = await all('SELECT * FROM ledger_payments WHERE ledger_entry_id = ?', [id]);
-    if (pays.length === 0) { // Paid typed straight in the row: it becomes the payment first
-      await mirrorRowToPayments(id);
-      pays = await all('SELECT * FROM ledger_payments WHERE ledger_entry_id = ?', [id]);
-    }
-    if (pays.length === 0) jsonExit({ ok: false, error: 'Enter the Paid amount first. Tax W/H is withheld on what was paid.' }, 400);
-    if (pays.length > 1) jsonExit({ ok: false, error: 'This entry has more than one payment. Open its payments (the × button) and set the tax on each payment.' }, 400);
-    const pay = pays[0];
-    const math = await paymentMath(id, {
-      amount: toFloat(pay.amount), pe_amount: toFloat(pay.pe_amount), ca_amount: toFloat(pay.ca_amount), dc_amount: toFloat(pay.dc_amount),
-      pay_tax: true, recv: true, tax_manual: manual, manual_tax: typed,
-    });
-    await exec('UPDATE ledger_payments SET amount = ?, tax_amount = ?, net_amount = ?, tax_manual = ? WHERE id = ?', [math.received, math.tax, math.net, manual, pay.id]);
-    const row = await syncRowFromPayments(id);
-    const now = await one('SELECT tax_withheld FROM ledger_entries WHERE id = ?', [id]);
-    return { ok: true, row: { ...row, tax_withheld: toFloat(now?.tax_withheld), pay_manual: manual, pay_manual_total: manual ? math.tax : 0 } };
   },
 
   // Proof of payment: attach / remove a photo or PDF on one payment (opened with get_payment_proof)
@@ -1611,8 +1556,8 @@ const actions = {
     const math = await paymentMath(toInt(pay.ledger_entry_id), p);
     await exec(
       `UPDATE ledger_payments SET payment_date = ?, amount = ?, check_ref = ?, check_date = ?, payment_method = ?,
-              payment_method_bank = ?, payment_method_other = ?, remarks = ?, pe_amount = ?, ca_amount = ?, dc_amount = ?, tax_amount = ?, net_amount = ?, tax_manual = ? WHERE id = ?`,
-      [p.payment_date, math.received, p.check_ref, p.check_date, p.payment_method, p.payment_method_bank, p.payment_method_other, p.remarks, p.pe_amount, p.ca_amount, p.dc_amount, math.tax, math.net, !!p.tax_manual, pid]);
+              payment_method_bank = ?, payment_method_other = ?, remarks = ?, pe_amount = ?, ca_amount = ?, dc_amount = ?, tax_amount = ?, net_amount = ? WHERE id = ?`,
+      [p.payment_date, math.received, p.check_ref, p.check_date, p.payment_method, p.payment_method_bank, p.payment_method_other, p.remarks, p.pe_amount, p.ca_amount, p.dc_amount, math.tax, math.net, pid]);
     await shiftEntryDeductions(toInt(pay.ledger_entry_id), p.pe_amount - toFloat(pay.pe_amount), p.ca_amount - toFloat(pay.ca_amount), p.dc_amount - toFloat(pay.dc_amount));
     const row = await syncRowFromPayments(toInt(pay.ledger_entry_id));
     return { ok: true, row, data: await paymentsReply(toInt(pay.ledger_entry_id)) };
@@ -1717,7 +1662,7 @@ const actions = {
     // Rebate is NOT calculated: only a rebate that someone actually enters reduces the balance. An unpaid
     // difference stays outstanding until it is paid.
     const acctType = await scalar('SELECT account_type FROM companies WHERE id = ?', [toInt(row.company_id)]);
-    const autoTax = await entryTaxFor(row, false, await taxWithheldPercent());
+    const autoTax = await entryTaxFor(row, acctType === 'CHARGE', await taxWithheldPercent());
     row.tax_withheld = autoTax;
     const [receivable, balance] = recalcRow(row);
 
@@ -2075,8 +2020,6 @@ const actions = {
       aging_grace_enabled: await agingGraceEnabled(),
       aging_grace_days: await agingGraceSavedDays(),
       payment_terms_months: await paymentTermsMonths(),
-      report_follow_billing_date: await reportFollowBillingDate(),
-      report_line_level: await reportLineLevel(),
       tax_withheld_percent: await taxWithheldPercent(),
       auto_covered_period_enabled: await autoCoveredPeriodEnabled(),
       covered_period_rules: await coveredPeriodRules(),
@@ -2092,26 +2035,6 @@ const actions = {
     return { ok: true, payment_terms_months: n, message: n === 0
       ? 'Payment terms: due in the billing month. Past due now follows this.'
       : `Payment terms: ${n} month${n === 1 ? '' : 's'} after the billing month. Past due now follows this.` };
-  },
-
-  async save_report_line_level(input, auth) {
-    if (!auth.isAdmin()) jsonExit({ ok: false, error: 'Only an admin can change settings.' }, 403);
-    const level = parseInt(input.report_line_level, 10);
-    if (!(level >= 1 && level <= 5)) jsonExit({ ok: false, error: 'Line darkness must be 1 to 5.' }, 422);
-    await setSetting('report_line_level', String(level));
-    return { ok: true, message: 'Reports by Month line darkness saved.' };
-  },
-
-  async save_report_follow_billing_date(input, auth) {
-    if (!auth.isAdmin()) jsonExit({ ok: false, error: 'Only an admin can change settings.' }, 403);
-    const enabled = truthy(input.report_follow_billing_date);
-    await setSetting('report_follow_billing_date', enabled ? '1' : '0');
-    return {
-      ok: true,
-      message: enabled
-        ? 'Reports by Month now follows the Billing Date: due in the billing month, past due once that month has passed.'
-        : 'Reports by Month now uses the covered period + payment terms.',
-    };
   },
 
   async save_aging_setting(input, auth) {
@@ -2157,7 +2080,7 @@ const actions = {
     let recalcCount = 0;
     const cid = isSet(input.company_id) ? toInt(input.company_id) : null;
     if (truthy(input.recalc_existing) && cid && (await canAccessCompany(auth, cid))) {
-      const recalcIsCharge = false; // Company Charges have Tax W/H like HMOs
+      const recalcIsCharge = (await scalar('SELECT account_type FROM companies WHERE id = ?', [cid])) === 'CHARGE';
       await ensureTaxOffColumn();
       const rows = await all('SELECT id, amount, surcharge, rebate, paid_amount, receivable_amount, tax_off, provider_excess, concern_amount, disc_amount, pe_on, ca_on, dc_on FROM ledger_entries WHERE company_id = ?', [cid]);
       for (const r of rows) {
@@ -2307,63 +2230,6 @@ const actions = {
         entries: list.sort((a, b) => (a.date < b.date ? 1 : -1)),
       },
     };
-  },
-
-  // Deductions Report: Discount + Provider Excess + Concern Amount of the ledger, per HMO / Company Charge and per day, month or year.
-  // Date basis: the entry's billing date (default, like Reports by Month) or its payment date (billing date while nothing is paid yet).
-  async get_deductions(input, auth) {
-    const [bw, bp] = branchWhere(auth, 'c');
-    const rows = await all(
-      `SELECT l.id, l.company_id, l.soa_number, l.disc_amount, l.provider_excess, l.concern_amount, l.tax_withheld, l.payment_date, l.billing_date, c.name AS company_name, c.account_type
-       FROM ledger_entries l JOIN companies c ON c.id = l.company_id
-       WHERE (l.disc_amount > 0.004 OR l.provider_excess > 0.004 OR l.concern_amount > 0.004 OR l.tax_withheld > 0.004) ${bw}`, bp);
-    const iso = (v) => {
-      const t = trim(v ?? '');
-      if (/^\d{4}-\d{2}-\d{2}/.test(t)) return t.slice(0, 10);
-      const d = t ? new Date(t) : null;
-      return d && !Number.isNaN(d.getTime()) ? `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` : '';
-    };
-    const from = iso(input.from), to = iso(input.to);
-    const group = ['day', 'month', 'year'].includes(input.group) ? input.group : 'month';
-    const basis = input.basis === 'payment' ? 'payment' : 'billing';
-    const companyId = toInt(input.company_id);
-    const zero = () => ({ disc: 0, excess: 0, concern: 0, tax: 0, total: 0 });
-    const add = (t, r) => {
-      t.disc = round(t.disc + r.disc, 2); t.excess = round(t.excess + r.excess, 2); t.concern = round(t.concern + r.concern, 2); t.tax = round(t.tax + r.tax, 2);
-      t.total = round(t.disc + t.excess + t.concern + t.tax, 2);
-    };
-    const list = [];
-    for (const r of rows) {
-      const d = basis === 'payment' ? (iso(r.payment_date) || iso(r.billing_date)) : iso(r.billing_date);
-      if (from && (!d || d < from)) continue;
-      if (to && (!d || d > to)) continue;
-      if (companyId && toInt(r.company_id) !== companyId) continue;
-      list.push({ company_id: toInt(r.company_id), company_name: r.company_name, charge: r.account_type === 'CHARGE', date: d,
-        disc: toFloat(r.disc_amount), excess: toFloat(r.provider_excess), concern: toFloat(r.concern_amount), tax: toFloat(r.tax_withheld) });
-    }
-    const byCompany = new Map();
-    const bySeries = new Map();
-    const grand = zero(); const hmoT = zero(); const chargeT = zero();
-    for (const r of list) {
-      const k = String(r.company_id);
-      const cur = byCompany.get(k) || { id: r.company_id, name: r.company_name, charge: r.charge, entries: 0, ...zero() };
-      add(cur, r); cur.entries += 1; byCompany.set(k, cur);
-      const key = r.date ? (group === 'year' ? r.date.slice(0, 4) : group === 'month' ? r.date.slice(0, 7) : r.date) : 'No date';
-      const ser = bySeries.get(key) || zero(); add(ser, r); bySeries.set(key, ser);
-      add(grand, r); add(r.charge ? chargeT : hmoT, r);
-    }
-    // every HMO / company charge is listed, the ones without a deduction with 0
-    const allCo = await all(`SELECT c.id, c.name, c.account_type FROM companies c WHERE 1=1 ${bw}`, bp);
-    for (const co of allCo) {
-      const k = String(co.id);
-      if (byCompany.has(k)) continue;
-      if (companyId && toInt(co.id) !== companyId) continue;
-      byCompany.set(k, { id: toInt(co.id), name: co.name, charge: co.account_type === 'CHARGE', entries: 0, ...zero() });
-    }
-    const cs = [...byCompany.values()].sort((a, b) => (b.total - a.total) || String(a.name).localeCompare(String(b.name)));
-    const series = [...bySeries.entries()].map(([key, t]) => ({ key, ...t })).sort((a, b) => (a.key < b.key ? 1 : -1));
-    return { ok: true, data: { group, basis, count: list.length, total: grand, hmo_total: hmoT, charge_total: chargeT,
-      hmos: cs.filter((x) => !x.charge), charges: cs.filter((x) => x.charge), series } };
   },
 
   async get_past_due(input, auth) {
@@ -2908,14 +2774,13 @@ const actions = {
     const [bw, bp] = branchWhere(auth, 'c');
     // receivables, split with the same due rule as Reports by Month: its own Due Date, else its billing month + the payment terms
     const terms = await paymentTermsMonths();
-    const dueMonth = await makeDueMonth(); // same due rule as Reports by Month
     const rows = await all(`SELECT l.balance, l.billing_date, l.period_from, l.period_date, l.due_date FROM ledger_entries l JOIN companies c ON c.id = l.company_id WHERE l.balance > 0.009 ${bw}`, bp);
     const nowKey = currentMonthKey();
     const rec = { due: 0, due_count: 0, not_yet: 0, not_yet_count: 0, unplaced: 0, unplaced_count: 0 };
     for (const r of rows) {
       const bal = toFloat(r.balance);
       const pk = billingMonthKey(r);
-      const dueKey = dueMonth.key(r);
+      const dueKey = r.due_date ? monthKey(r.due_date) : (pk ? addMonthsKey(pk, terms) : null);
       if (!dueKey) { rec.unplaced += bal; rec.unplaced_count++; rec.not_yet += bal; rec.not_yet_count++; continue; }
       if (dueKey <= nowKey) { rec.due += bal; rec.due_count++; } else { rec.not_yet += bal; rec.not_yet_count++; }
     }
@@ -3184,8 +3049,17 @@ export default async function handleApi(req, res) {
     // ---- public (no login needed)
     if (action === 'get_maintenance') return sendJson(res, 200, { ok: true, maintenance: { ...(await getMaintenance()), brand: (await getBrand())?.name || '' } });
     if (action === 'login') {
-      const u = await attemptLogin(trim(input.username ?? ''), String(input.password ?? ''));
-      await auditLogin(trim(input.username ?? ''), !!u, u, clientIp(req));
+      const uname = trim(input.username ?? '');
+      const ip = clientIp(req);
+      const wait = await lockSecondsLeft(uname, ip);
+      if (wait > 0) return sendJson(res, 429, { ok: false, error: lockMessage(wait) });
+      const u = await attemptLogin(uname, String(input.password ?? ''));
+      await auditLogin(uname, !!u, u, ip);
+      if (u) await clearFailures(uname);
+      else {
+        const blocked = await recordFailure(uname, ip);
+        if (blocked > 0) return sendJson(res, 429, { ok: false, error: lockMessage(blocked) });
+      }
       if (u && u.role !== 'admin') {
         const mt = await getMaintenance();
         if (mt.on) return sendJson(res, 503, { ok: false, maintenance: true, error: 'The system is under maintenance. Only an admin can sign in right now.' });
