@@ -2721,3 +2721,10 @@ table:has(.xtra-cell) thead th:nth-child(10) { box-shadow: inset 1px 0 0 #cfdcd9
 .pdc-next-tag { display: inline-block; margin-right: 8px; padding: 2px 8px; border-radius: 999px; background: #e0a100; color: #fff; font-size: 10.5px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; vertical-align: middle; }
 @keyframes pdc-flash { 0%, 100% { background-color: #fff6dc; } 25%, 65% { background-color: #ffd86b; } }
 .data-table tbody tr.pdc-flash td { animation: pdc-flash 1.6s ease-in-out 2; }
+.pdc-card-pick .pdc-card-sub { color: #4b5563; }
+.pdc-card-pick .pdc-card-due { font-size: 15px; font-weight: 700; color: #1f2a37; padding: 6px 10px; margin: 2px 0; border-radius: 8px; background: #f1f4f8; }
+.pdc-card-pick .pdc-card-due b { color: #0f6b5c; font-weight: 800; }
+.pdc-card-pick .pdc-card-due.late { background: #fde8e6; color: #8f1d14; }
+.pdc-card-pick .pdc-card-due.late b { color: #b42318; }
+.pdc-card-pick.on .pdc-card-due { background: #e3f3ef; }
+.pdc-card-pick.on .pdc-card-due.late { background: #fde8e6; }

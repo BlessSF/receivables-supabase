@@ -370,7 +370,7 @@ export default function PdcTracker() {
                 <span className="pdc-card-lbl">Next payable</span>
                 {n && <span className={`pdc-card-mo ${(n.d || ymd(n.year, n.month, 1)) < todayKey() ? 'late' : ''}`}>{dueMonthOf(n)}{(n.d || ymd(n.year, n.month, 1)) < todayKey() ? ' · overdue' : ''}</span>}
                 <b className="pdc-card-bal">{n ? peso(num(n.a)) : '—'}</b>
-                <span className="pdc-card-sub">{n ? <><b>Due:</b> {n.d ? flong(n.d) : mon(n.year, n.month)}</> : 'Nothing left to pay'}</span>
+                <span className={`pdc-card-sub pdc-card-due ${n && (n.d || ymd(n.year, n.month, 1)) < todayKey() ? 'late' : ''}`}>{n ? <><b>Due:</b> {n.d ? flong(n.d) : mon(n.year, n.month)}</> : 'Nothing left to pay'}</span>
                 <span className="pdc-card-bar"><i style={{ width: `${share}%` }} /></span>
                 <span className="pdc-card-sub"><b>Total paid:</b> {peso(k.done)} · {share.toFixed(0)}%</span>
                 <span className="pdc-card-sub"><b>Balance left:</b> <span className={k.left < 0 ? 'pdc-neg' : ''}>{sgn(k.left)}</span> · first amount <b className="pdc-card-first" onClick={(e) => { e.stopPropagation(); openEdit(it); }} title="Click to change the first amount">{sgn(k.startAmt)}</b>{it.start_date ? ` (${flong(it.start_date)})` : ''}</span>
