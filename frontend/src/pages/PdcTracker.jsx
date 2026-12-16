@@ -13,6 +13,9 @@ const clampDay = (y, m, d) => Math.min(Math.max(1, d), lastDay(y, m));
 const mon = (y, m) => `${MONTHS[m - 1].slice(0, 3)} ${y}`;
 const flong = (d) => (d && /^\d{4}-\d{2}-\d{2}$/.test(d) ? `${MONTHS[Number(d.slice(5, 7)) - 1]} ${Number(d.slice(8, 10))}, ${d.slice(0, 4)}` : ''); // 2026-01-11 -> January 11, 2026
 const rkey = (y, m) => `${y}-${m}`;
+// the month a "next payable" row is for, taken from its date (or its own month when it has no date): "November 2026"
+const dueMonthOf = (n) => { const ym = n.d ? n.d.slice(0, 7) : `${n.year}-${pad(n.month)}`; return `${MONTHS[Number(ym.slice(5, 7)) - 1]} ${ym.slice(0, 4)}`; };
+const todayKey = () => { const t = new Date(); return ymd(t.getFullYear(), t.getMonth() + 1, t.getDate()); };
 // what you type -> YYYY-MM-DD: January 11, 2026 | Jan 11 2026 | 1/11/2026 | 01/11/26 | 2026-01-11 (null if it is not a real date)
 function parseDate(t) {
   const s = String(t ?? '').trim().replace(/\s+/g, ' ');
@@ -77,6 +80,16 @@ export default function PdcTracker() {
   const [rows, setRows] = useState({}); // { itemId: [{ year, month, a (text), d ('YYYY-MM-DD' or '') }] }
   const [setup, setSetup] = useState({}); // { itemId: { amount, date } } the balance box
   const [sel, setSel] = useState('');
+  const [jump, setJump] = useState(null); // { id, ym }: a card was clicked, so scroll to that item's next unpaid month and flash it
+  useEffect(() => {
+    if (!jump) return undefined;
+    const t1 = setTimeout(() => {
+      const el = (jump.ym && document.querySelector(`tr[data-ym="${jump.ym}"]`)) || document.getElementById('pdc-detail');
+      if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }, 90);
+    const t2 = setTimeout(() => setJump(null), 3200);
+    return () => { clearTimeout(t1); clearTimeout(t2); };
+  }, [jump]);
   const [ask, setAsk] = useState(null); // the confirm window: { title, lines, ok, danger, run }
   const [edit, setEdit] = useState(null); // the Edit window: { id, name, amount, date, del (asking to confirm the removal) }
   const [adding, setAdding] = useState(false); // the "+ Add future payable" form
@@ -302,10 +315,13 @@ export default function PdcTracker() {
   const calcs = Object.fromEntries(items.map((it) => [it.id, calc(it)]));
   // the next unpaid row of each item: this is what Cash Position shows under Future payables
   const nextDue = (it) => (rows[it.id] || []).find((r) => !r.p && num(r.a) > 0 && (!it.start_date || (r.d || ymd(r.year, r.month, 1)) >= it.start_date));
+  const goUnpaid = (it) => { const n = nextDue(it); setSel(it.id); setJump({ id: it.id, ym: n ? rkey(n.year, n.month) : null, at: Date.now() }); };
   const sum = (k) => r2(items.reduce((t, it) => t + calcs[it.id][k], 0));
   const cur = items.find((it) => it.id === sel) || items[0];
   const cc = cur ? calcs[cur.id] : null;
   const curRows = cur ? rows[cur.id] || [] : [];
+  const nextRow = cur ? nextDue(cur) : null;
+  const flashYm = jump && cur && jump.id === cur.id ? jump.ym : null;
   const su = cur ? setup[cur.id] || {} : {};
   const shown = data.payables || [];
   const shownTotal = r2(shown.reduce((t, p) => t + p.amount, 0));
@@ -348,16 +364,17 @@ export default function PdcTracker() {
             const n = nextDue(it);
             const on = cur && cur.id === it.id;
             return (
-              <div role="button" tabIndex={0} key={it.id} className={`pdc-card pdc-card-pick ${on ? 'on' : ''}`} onClick={() => setSel(it.id)} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setSel(it.id); } }} aria-pressed={on}>
+              <div role="button" tabIndex={0} key={it.id} className={`pdc-card pdc-card-pick ${on ? 'on' : ''}`} onClick={() => goUnpaid(it)} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); goUnpaid(it); } }} aria-pressed={on}>
                 <button type="button" className="pdc-card-edit" onClick={(e) => { e.stopPropagation(); openEdit(it); }} onKeyDown={(e) => e.stopPropagation()} title="Edit the name and the first amount" aria-label={`Edit ${it.label}`}>✎ Edit</button>
                 <span className="pdc-card-name">{it.label}</span>
                 <span className="pdc-card-lbl">Next payable</span>
+                {n && <span className={`pdc-card-mo ${(n.d || ymd(n.year, n.month, 1)) < todayKey() ? 'late' : ''}`}>{dueMonthOf(n)}{(n.d || ymd(n.year, n.month, 1)) < todayKey() ? ' · overdue' : ''}</span>}
                 <b className="pdc-card-bal">{n ? peso(num(n.a)) : '—'}</b>
                 <span className="pdc-card-sub">{n ? <><b>Due:</b> {n.d ? flong(n.d) : mon(n.year, n.month)}</> : 'Nothing left to pay'}</span>
                 <span className="pdc-card-bar"><i style={{ width: `${share}%` }} /></span>
                 <span className="pdc-card-sub"><b>Total paid:</b> {peso(k.done)} · {share.toFixed(0)}%</span>
                 <span className="pdc-card-sub"><b>Balance left:</b> <span className={k.left < 0 ? 'pdc-neg' : ''}>{sgn(k.left)}</span> · first amount <b className="pdc-card-first" onClick={(e) => { e.stopPropagation(); openEdit(it); }} title="Click to change the first amount">{sgn(k.startAmt)}</b>{it.start_date ? ` (${flong(it.start_date)})` : ''}</span>
-                <span className="pdc-card-open">{on ? 'Showing below ↓' : 'Click to open'}</span>
+                <span className="pdc-card-open">{n ? `Go to ${dueMonthOf(n)} ↓` : on ? 'Showing below ↓' : 'Click to open'}</span>
               </div>
             );
           })}
@@ -375,7 +392,7 @@ export default function PdcTracker() {
       )}
 
       {cur && (
-        <div className="panel">
+        <div className="panel" id="pdc-detail">
           <div className="pdc-list-head"><h2>{cur.label}</h2><span><button type="button" className="btn btn-secondary btn-sm" onClick={() => openEdit(cur)}>✎ Edit name / first amount</button></span></div>
           <div className="pdc-setup">
             <label><span>Balance</span><MoneyInput className="pdc-in" placeholder={peso(cur.amount)} aria-label="Balance" value={su.amount || ''} onChange={(v) => setSu({ amount: v })} onBlur={() => commitSetup(cur)} onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }} /></label>
@@ -412,8 +429,9 @@ export default function PdcTracker() {
                     {(idx === 0 || curRows[idx - 1].year !== r.year) && (
                       <tr key={`y${r.year}`} className="pdc-yearrow"><td colSpan={3}>{r.year}</td><td className="text-right">PDC {r.year}: {peso(yearPaid(r.year))}</td><td /></tr>
                     )}
-                    <tr data-ym={rkey(r.year, r.month)} className={r.p ? 'pdc-paid' : ''}>
+                    <tr data-ym={rkey(r.year, r.month)} className={`${r.p ? 'pdc-paid' : ''} ${nextRow === r ? 'pdc-next' : ''} ${flashYm === rkey(r.year, r.month) ? 'pdc-flash' : ''}`.trim()}>
                       <td>
+                        {nextRow === r && <small className="pdc-next-tag">Next to pay</small>}
                         <DateBox value={r.d} ariaLabel={`Date issued ${cur.label} ${MONTHS[r.month - 1]} ${r.year}`} placeholder={`${MONTHS[r.month - 1]} ${r.year}`} onCommit={(v) => changeDate(cur, idx, v)} />
                       </td>
                       <td style={{ textAlign: 'center' }}><button type="button" className={`pdc-check ${r.p ? 'on' : ''}`} aria-pressed={!!r.p} aria-label={r.p ? 'Paid. Click to uncheck' : 'Mark as paid'} title={r.p ? 'Already paid (click to uncheck)' : 'Click when this is already paid'} onClick={() => togglePaid(cur, idx)}>{r.p ? '✓ Paid' : 'Mark paid'}</button></td>
