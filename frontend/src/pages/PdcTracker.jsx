@@ -13,6 +13,7 @@ const clampDay = (y, m, d) => Math.min(Math.max(1, d), lastDay(y, m));
 const mon = (y, m) => `${MONTHS[m - 1].slice(0, 3)} ${y}`;
 const flong = (d) => (d && /^\d{4}-\d{2}-\d{2}$/.test(d) ? `${MONTHS[Number(d.slice(5, 7)) - 1]} ${Number(d.slice(8, 10))}, ${d.slice(0, 4)}` : ''); // 2026-01-11 -> January 11, 2026
 const rkey = (y, m) => `${y}-${m}`;
+const fshort = (d) => (d && /^\d{4}-\d{2}-\d{2}$/.test(d) ? `${MONTHS[Number(d.slice(5, 7)) - 1].slice(0, 3)} ${Number(d.slice(8, 10))}, ${d.slice(0, 4)}` : ''); // 2026-11-25 -> Nov 25, 2026
 // the month a "next payable" row is for, taken from its date (or its own month when it has no date): "November 2026"
 const dueMonthOf = (n) => { const ym = n.d ? n.d.slice(0, 7) : `${n.year}-${pad(n.month)}`; return `${MONTHS[Number(ym.slice(5, 7)) - 1]} ${ym.slice(0, 4)}`; };
 const todayKey = () => { const t = new Date(); return ymd(t.getFullYear(), t.getMonth() + 1, t.getDate()); };
@@ -333,7 +334,7 @@ export default function PdcTracker() {
       <div className="page-header">
         <div>
           <h1>PDC Tracker</h1>
-          <div className="subtitle">Add each future payable here. Click a card, type its balance and the date of that balance, then press + Add row for every PDC. The next unpaid row of each one also goes to Running Payables, and Cash Position shows the balance still left after it.</div>
+          <div className="subtitle">Track every future payable month by month. Click a card to jump to its next unpaid month, then press Mark paid when it is done.</div>
         </div>
       </div>
       {err && <div className="flash flash-error" role="alert">{err}</div>}
@@ -349,17 +350,13 @@ export default function PdcTracker() {
             const nextTotal = r2(nexts.reduce((t, n) => t + num(n.a), 0));
             return (
               <div className="pdc-card pdc-card-all">
-                <div className="pcd-top"><span className="pcd-name">All future payables</span></div>
-                <div>
-                  <span className="pcd-lbl">Next payable · all items</span>
+                <div className="pcd-sum-main">
+                  <span className="pcd-lbl">All future payables · next payable</span>
                   <div className="pcd-amt">{peso(nextTotal)}</div>
+                  <span className="pcd-sum-note">{nexts.length} of {items.length} item{items.length === 1 ? '' : 's'} still to pay</span>
                 </div>
-                <div className="pcd-due"><span className="pcd-date">{nexts.length} of {items.length} item{items.length === 1 ? '' : 's'} still to pay</span></div>
-                <div className="pcd-stats">
-                  <div><small>Total paid</small><b>{peso(sum('done'))}</b></div>
-                  <div><small>Balance left</small><b>{sgn(sum('left'))}</b></div>
-                </div>
-                <div className="pcd-first">of {sgn(sum('startAmt'))} in total</div>
+                <div className="pcd-sum-stat"><small>Total paid</small><b>{peso(sum('done'))}</b></div>
+                <div className="pcd-sum-stat"><small>Balance left</small><b>{sgn(sum('left'))}</b><span className="pcd-sum-note">of {sgn(sum('startAmt'))}</span></div>
               </div>
             );
           })()}
@@ -370,19 +367,17 @@ export default function PdcTracker() {
             const on = cur && cur.id === it.id;
             const late = !!n && (n.d || ymd(n.year, n.month, 1)) < todayKey();
             return (
-              <div role="button" tabIndex={0} key={it.id} className={`pdc-card pdc-card-pick ${on ? 'on' : ''}`} onClick={() => goUnpaid(it)} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); goUnpaid(it); } }} aria-pressed={on}>
+              <div role="button" tabIndex={0} key={it.id} className={`pdc-card pdc-card-pick ${on ? 'on' : ''}`} title={n ? `Go to ${dueMonthOf(n)}` : 'Open'} onClick={() => goUnpaid(it)} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); goUnpaid(it); } }} aria-pressed={on}>
                 <div className="pcd-top">
-                  <span className="pcd-name" title={it.label}>{it.label}</span>
+                  <span className="pcd-name">{it.label}</span>
                   <button type="button" className="pdc-card-edit" onClick={(e) => { e.stopPropagation(); openEdit(it); }} onKeyDown={(e) => e.stopPropagation()} title="Edit the name and the first amount" aria-label={`Edit ${it.label}`}>✎ Edit</button>
                 </div>
-                <div>
-                  <span className="pcd-lbl">Next payable</span>
-                  <div className="pcd-amt">{n ? peso(num(n.a)) : '—'}</div>
-                </div>
+                <div className="pcd-amt">{n ? peso(num(n.a)) : '—'}</div>
                 {n ? (
                   <div className={`pcd-due ${late ? 'late' : ''}`}>
                     <span className="pcd-mo">{dueMonthOf(n)}</span>
-                    <span className="pcd-date">{late ? 'Overdue since ' : 'Due '}{n.d ? flong(n.d) : mon(n.year, n.month)}</span>
+                    <span className="pcd-date">{late ? 'Overdue · ' : 'Due '}{n.d ? fshort(n.d) : 'no date set'}</span>
+                    <span className="pcd-arrow" aria-hidden="true">↓</span>
                   </div>
                 ) : <div className="pcd-due"><span className="pcd-date">Nothing left to pay</span></div>}
                 <div className="pcd-bar"><i style={{ width: `${share}%` }} /></div>
@@ -390,8 +385,6 @@ export default function PdcTracker() {
                   <div><small>Paid · {share.toFixed(0)}%</small><b>{peso(k.done)}</b></div>
                   <div><small>Balance left</small><b className={k.left < 0 ? 'neg' : ''}>{sgn(k.left)}</b></div>
                 </div>
-                <div className="pcd-first">First amount <b className="pdc-card-first" onClick={(e) => { e.stopPropagation(); openEdit(it); }} title="Click to change the first amount">{sgn(k.startAmt)}</b>{it.start_date ? ` · ${flong(it.start_date)}` : ''}</div>
-                <span className="pcd-go">{n ? `Go to ${dueMonthOf(n)} ↓` : on ? 'Showing below ↓' : 'Click to open'}</span>
               </div>
             );
           })}

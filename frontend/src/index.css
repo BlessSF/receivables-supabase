@@ -2720,33 +2720,35 @@ table:has(.xtra-cell) thead th:nth-child(10) { box-shadow: inset 1px 0 0 #cfdcd9
 @keyframes pdc-flash { 0%, 100% { background-color: #fff6dc; } 25%, 65% { background-color: #ffd86b; } }
 .data-table tbody tr.pdc-flash td { animation: pdc-flash 1.6s ease-in-out 2; }
 
-/* PDC Tracker cards: neat layout (name + Edit, amount, month + due, progress, paid / left) */
-.pdc-cards { grid-template-columns: repeat(auto-fill, minmax(270px, 1fr)); gap: 16px; align-items: stretch; }
-.pdc-card { padding: 18px; gap: 14px; border-radius: 16px; box-shadow: 0 1px 2px rgba(20,33,61,.05); }
+/* PDC Tracker cards: summary strip on top, then compact cards (name + Edit, amount, month + due, progress, paid / left) */
+.pdc-cards { grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 14px; align-items: stretch; }
+.pdc-card { padding: 16px 18px; gap: 12px; border-radius: 14px; box-shadow: 0 1px 2px rgba(20,33,61,.05); }
 .pdc-card-pick.on { box-shadow: 0 0 0 2px var(--teal) inset, 0 6px 18px rgba(15,107,92,.12); }
-.pcd-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 26px; }
+.pcd-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .pcd-name { font-size: 12px; font-weight: 800; letter-spacing: .07em; text-transform: uppercase; color: #3d4756; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pcd-top .pdc-card-edit { position: static; flex: none; }
 .pcd-lbl { display: block; font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: #12756a; margin-bottom: 2px; }
-.pcd-amt { font-size: 30px; line-height: 1.1; font-weight: 800; color: #14213d; font-variant-numeric: tabular-nums; letter-spacing: -.01em; }
-.pcd-due { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; }
-.pcd-mo { padding: 4px 11px; border-radius: 999px; background: #e3f3ef; color: #0f6b5c; font-size: 12px; font-weight: 800; letter-spacing: .04em; text-transform: uppercase; white-space: nowrap; }
-.pcd-date { font-size: 14px; font-weight: 600; color: #374151; }
+.pcd-amt { font-size: 28px; line-height: 1.1; font-weight: 800; color: #14213d; font-variant-numeric: tabular-nums; letter-spacing: -.01em; }
+.pcd-due { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 8px; }
+.pcd-mo { padding: 3px 10px; border-radius: 999px; background: #e3f3ef; color: #0f6b5c; font-size: 11.5px; font-weight: 800; letter-spacing: .04em; text-transform: uppercase; white-space: nowrap; }
+.pcd-date { order: 3; flex: 1 1 100%; font-size: 13px; font-weight: 600; color: #374151; }
+.pcd-arrow { order: 2; margin-left: auto; font-weight: 800; color: var(--teal); }
 .pcd-due.late .pcd-mo { background: #fde8e6; color: #b42318; }
-.pcd-due.late .pcd-date { color: #b42318; }
-.pcd-bar { height: 8px; border-radius: 999px; background: #e6ebf1; overflow: hidden; }
+.pcd-due.late .pcd-date, .pcd-due.late .pcd-arrow { color: #b42318; }
+.pcd-bar { height: 7px; border-radius: 999px; background: #e6ebf1; overflow: hidden; }
 .pcd-bar i { display: block; height: 100%; border-radius: 999px; background: var(--teal); }
-.pcd-stats { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; padding-top: 12px; border-top: 1px solid #e6ebf1; }
-.pcd-stats small { display: block; font-size: 11.5px; font-weight: 600; color: #6b7686; margin-bottom: 2px; }
-.pcd-stats b { font-size: 15px; font-weight: 800; color: #1f2a37; font-variant-numeric: tabular-nums; }
+.pcd-stats { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.pcd-stats small { display: block; font-size: 11.5px; font-weight: 600; color: #6b7686; margin-bottom: 1px; }
+.pcd-stats b { font-size: 14px; font-weight: 800; color: #1f2a37; font-variant-numeric: tabular-nums; }
 .pcd-stats b.neg { color: #b42318; }
-.pcd-first { font-size: 12px; color: #6b7686; }
-.pcd-first b { font-weight: 700; }
-.pcd-go { margin-top: auto; font-size: 12.5px; font-weight: 800; color: var(--teal); }
-.pdc-card-all { background: #14213d; border-color: #14213d; }
-.pdc-card-all .pcd-name, .pdc-card-all .pcd-first, .pdc-card-all .pcd-stats small { color: rgba(255,255,255,.7); }
+.pdc-card-all { grid-column: 1 / -1; flex-direction: row; align-items: center; gap: 40px; flex-wrap: wrap; padding: 18px 24px; background: #14213d; border-color: #14213d; }
+.pcd-sum-main { flex: 1 1 260px; }
 .pdc-card-all .pcd-lbl { color: #7fe0cf; }
-.pdc-card-all .pcd-amt, .pdc-card-all .pcd-stats b { color: #fff; }
-.pdc-card-all .pcd-date { color: rgba(255,255,255,.85); }
-.pdc-card-all .pcd-stats { border-top-color: rgba(255,255,255,.15); }
-.pdc-card-add { min-height: 120px; }
+.pdc-card-all .pcd-amt { color: #fff; font-size: 32px; }
+.pcd-sum-stat { display: flex; flex-direction: column; gap: 2px; min-width: 170px; padding-left: 28px; border-left: 1px solid rgba(255,255,255,.18); }
+.pcd-sum-stat small { font-size: 11.5px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: rgba(255,255,255,.65); }
+.pcd-sum-stat b { font-size: 20px; font-weight: 800; color: #fff; font-variant-numeric: tabular-nums; }
+.pcd-sum-note { font-size: 12.5px; color: rgba(255,255,255,.7); }
+.pdc-card-add { grid-column: 1 / -1; flex-direction: row; flex-wrap: wrap; align-items: center; justify-content: center; min-height: 0; padding: 6px 18px; gap: 10px; }
+.pdc-card-add .pdc-add-btn { padding: 12px 0; }
+.pdc-card-add .pdc-in { flex: 1 1 200px; width: auto; }
