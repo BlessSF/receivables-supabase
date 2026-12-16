@@ -349,12 +349,17 @@ export default function PdcTracker() {
             const nextTotal = r2(nexts.reduce((t, n) => t + num(n.a), 0));
             return (
               <div className="pdc-card pdc-card-all">
-                <span className="pdc-card-name">All future payables</span>
-                <span className="pdc-card-lbl">Next payable · all items</span>
-                <b className="pdc-card-bal">{peso(nextTotal)}</b>
-                <span className="pdc-card-sub">{nexts.length} of {items.length} item{items.length === 1 ? '' : 's'} still to pay (the next one of each)</span>
-                <span className="pdc-card-sub"><b>Total paid:</b> {peso(sum('done'))}</span>
-                <span className="pdc-card-sub"><b>Balance left:</b> {sgn(sum('left'))} of {sgn(sum('startAmt'))}</span>
+                <div className="pcd-top"><span className="pcd-name">All future payables</span></div>
+                <div>
+                  <span className="pcd-lbl">Next payable · all items</span>
+                  <div className="pcd-amt">{peso(nextTotal)}</div>
+                </div>
+                <div className="pcd-due"><span className="pcd-date">{nexts.length} of {items.length} item{items.length === 1 ? '' : 's'} still to pay</span></div>
+                <div className="pcd-stats">
+                  <div><small>Total paid</small><b>{peso(sum('done'))}</b></div>
+                  <div><small>Balance left</small><b>{sgn(sum('left'))}</b></div>
+                </div>
+                <div className="pcd-first">of {sgn(sum('startAmt'))} in total</div>
               </div>
             );
           })()}
@@ -363,18 +368,30 @@ export default function PdcTracker() {
             const share = k.startAmt > 0 ? Math.max(0, Math.min(100, (k.done / k.startAmt) * 100)) : 0;
             const n = nextDue(it);
             const on = cur && cur.id === it.id;
+            const late = !!n && (n.d || ymd(n.year, n.month, 1)) < todayKey();
             return (
               <div role="button" tabIndex={0} key={it.id} className={`pdc-card pdc-card-pick ${on ? 'on' : ''}`} onClick={() => goUnpaid(it)} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); goUnpaid(it); } }} aria-pressed={on}>
-                <button type="button" className="pdc-card-edit" onClick={(e) => { e.stopPropagation(); openEdit(it); }} onKeyDown={(e) => e.stopPropagation()} title="Edit the name and the first amount" aria-label={`Edit ${it.label}`}>✎ Edit</button>
-                <span className="pdc-card-name">{it.label}</span>
-                <span className="pdc-card-lbl">Next payable</span>
-                {n && <span className={`pdc-card-mo ${(n.d || ymd(n.year, n.month, 1)) < todayKey() ? 'late' : ''}`}>{dueMonthOf(n)}{(n.d || ymd(n.year, n.month, 1)) < todayKey() ? ' · overdue' : ''}</span>}
-                <b className="pdc-card-bal">{n ? peso(num(n.a)) : '—'}</b>
-                <span className={`pdc-card-sub pdc-card-due ${n && (n.d || ymd(n.year, n.month, 1)) < todayKey() ? 'late' : ''}`}>{n ? <><b>Due:</b> {n.d ? flong(n.d) : mon(n.year, n.month)}</> : 'Nothing left to pay'}</span>
-                <span className="pdc-card-bar"><i style={{ width: `${share}%` }} /></span>
-                <span className="pdc-card-sub"><b>Total paid:</b> {peso(k.done)} · {share.toFixed(0)}%</span>
-                <span className="pdc-card-sub"><b>Balance left:</b> <span className={k.left < 0 ? 'pdc-neg' : ''}>{sgn(k.left)}</span> · first amount <b className="pdc-card-first" onClick={(e) => { e.stopPropagation(); openEdit(it); }} title="Click to change the first amount">{sgn(k.startAmt)}</b>{it.start_date ? ` (${flong(it.start_date)})` : ''}</span>
-                <span className="pdc-card-open">{n ? `Go to ${dueMonthOf(n)} ↓` : on ? 'Showing below ↓' : 'Click to open'}</span>
+                <div className="pcd-top">
+                  <span className="pcd-name" title={it.label}>{it.label}</span>
+                  <button type="button" className="pdc-card-edit" onClick={(e) => { e.stopPropagation(); openEdit(it); }} onKeyDown={(e) => e.stopPropagation()} title="Edit the name and the first amount" aria-label={`Edit ${it.label}`}>✎ Edit</button>
+                </div>
+                <div>
+                  <span className="pcd-lbl">Next payable</span>
+                  <div className="pcd-amt">{n ? peso(num(n.a)) : '—'}</div>
+                </div>
+                {n ? (
+                  <div className={`pcd-due ${late ? 'late' : ''}`}>
+                    <span className="pcd-mo">{dueMonthOf(n)}</span>
+                    <span className="pcd-date">{late ? 'Overdue since ' : 'Due '}{n.d ? flong(n.d) : mon(n.year, n.month)}</span>
+                  </div>
+                ) : <div className="pcd-due"><span className="pcd-date">Nothing left to pay</span></div>}
+                <div className="pcd-bar"><i style={{ width: `${share}%` }} /></div>
+                <div className="pcd-stats">
+                  <div><small>Paid · {share.toFixed(0)}%</small><b>{peso(k.done)}</b></div>
+                  <div><small>Balance left</small><b className={k.left < 0 ? 'neg' : ''}>{sgn(k.left)}</b></div>
+                </div>
+                <div className="pcd-first">First amount <b className="pdc-card-first" onClick={(e) => { e.stopPropagation(); openEdit(it); }} title="Click to change the first amount">{sgn(k.startAmt)}</b>{it.start_date ? ` · ${flong(it.start_date)}` : ''}</div>
+                <span className="pcd-go">{n ? `Go to ${dueMonthOf(n)} ↓` : on ? 'Showing below ↓' : 'Click to open'}</span>
               </div>
             );
           })}
