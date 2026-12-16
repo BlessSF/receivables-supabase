@@ -2752,3 +2752,8 @@ table:has(.xtra-cell) thead th:nth-child(10) { box-shadow: inset 1px 0 0 #cfdcd9
 .pdc-card-add { grid-column: 1 / -1; flex-direction: row; flex-wrap: wrap; align-items: center; justify-content: center; min-height: 0; padding: 6px 18px; gap: 10px; }
 .pdc-card-add .pdc-add-btn { padding: 12px 0; }
 .pdc-card-add .pdc-in { flex: 1 1 200px; width: auto; }
+.pdc-head-chips { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+.pdc-chip { display: inline-flex; align-items: baseline; gap: 6px; padding: 8px 14px; border-radius: 12px; background: rgba(255,255,255,.1); border: 1px solid rgba(255,255,255,.16); color: rgba(255,255,255,.78); font-size: 12.5px; font-weight: 600; }
+.pdc-chip b { font-size: 20px; font-weight: 800; color: #fff; font-variant-numeric: tabular-nums; }
+.pdc-chip.late { background: rgba(248,113,113,.2); border-color: rgba(248,113,113,.45); color: #fecaca; }
+.pdc-chip.late b { color: #fff; }

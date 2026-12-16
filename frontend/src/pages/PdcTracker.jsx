@@ -334,8 +334,20 @@ export default function PdcTracker() {
       <div className="page-header">
         <div>
           <h1>PDC Tracker</h1>
-          <div className="subtitle">Track every future payable month by month. Click a card to jump to its next unpaid month, then press Mark paid when it is done.</div>
+          <div className="subtitle">Click a card to jump to its next unpaid month, then press Mark paid.</div>
         </div>
+        {items.length > 0 && (() => {
+          const lateN = items.filter((it) => { const n = nextDue(it); return n && (n.d || ymd(n.year, n.month, 1)) < todayKey(); }).length;
+          const soonN = items.filter((it) => nextDue(it)).length - lateN;
+          const doneN = items.length - lateN - soonN;
+          return (
+            <div className="pdc-head-chips">
+              <span className={`pdc-chip ${lateN ? 'late' : ''}`}><b>{lateN}</b> overdue</span>
+              <span className="pdc-chip"><b>{soonN}</b> upcoming</span>
+              <span className="pdc-chip"><b>{doneN}</b> all paid</span>
+            </div>
+          );
+        })()}
       </div>
       {err && <div className="flash flash-error" role="alert">{err}</div>}
 
