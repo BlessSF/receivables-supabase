@@ -597,6 +597,19 @@ async function mainLive() {
     unpaid: unpaid.map((r) => ({ payee: r.payee, amount: toFloat(r.amount), check_date: r.check_date })) };
 }
 
+// The month an unpaid entry is due -- ONE rule for Reports by Month, the Dashboard and Cash Position:
+// its own Due Date; otherwise, when Settings > "Reports follow billing date" is ON, the month of its Billing Date;
+// otherwise its billing month (from the covered period) + the payment terms.
+async function followBillingDate() {
+  return (await getSetting('report_follow_billing_date', '0')) === '1';
+}
+function dueMonthKeyOf(r, terms, follow) {
+  if (r.due_date) return monthKey(r.due_date);
+  if (follow) return monthKey(r.billing_date) || billingMonthKey(r) || null;
+  const bk = billingMonthKey(r);
+  return bk ? addMonthsKey(bk, terms) : null;
+}
+
 // Past due and "Due this month" from the Ledger, for the Main page (automatic).
 // Past due = unpaid balance already past its due date (same as the Past due card). Due = unpaid balance whose due date is
 // later this month (not past due yet), so the two never count the same entry twice.
@@ -883,6 +896,7 @@ const actions = {
     const rows = await all(sql, params);
     const due = await makeImplicitDue();
     const terms = await paymentTermsMonths();
+    const followBilling = await followBillingDate();
     const payMap = await paymentsByEntry(); // each payment counts in the month it was received
 
     const blank = () => ({ billed: 0, collected: 0, outstanding: 0, past_due: 0, past_due_count: 0, entries: 0, open_count: 0 });
@@ -915,7 +929,7 @@ const actions = {
         id: toInt(r.id), company_id: toInt(r.company_id), company_name: r.company_name, account_type: r.account_type,
         soa_number: r.soa_number || '', period_from: r.period_from, period_to: r.period_to, billing_date: r.billing_date,
         amount: toFloat(r.amount), paid_amount: toFloat(r.paid_amount), balance: bal, due_date: dd, days: daysOverdue(dd),
-        basis: r.due_date ? 'its own Due Date' : bk ? `billed ${monthLabel(bk)} + ${terms} month${terms === 1 ? '' : 's'}` : 'billing date',
+        basis: r.due_date ? 'its own Due Date' : followBilling ? `its Billing Date (${monthLabel(monthKey(r.billing_date) || bk)})` : bk ? `billed ${monthLabel(bk)} + ${terms} month${terms === 1 ? '' : 's'}` : 'billing date',
       };
     };
     const pdAdd = (r, bal) => {
@@ -927,7 +941,7 @@ const actions = {
         id: toInt(r.id), company_id: toInt(r.company_id), company_name: r.company_name, account_type: r.account_type,
         soa_number: r.soa_number || '', period_from: r.period_from, period_to: r.period_to, billing_date: r.billing_date,
         balance: bal, due_date: dd, days: daysOverdue(dd),
-        basis: r.due_date ? 'its own Due Date' : bk ? `billed ${monthLabel(bk)} + ${terms} month${terms === 1 ? '' : 's'}` : 'billing date',
+        basis: r.due_date ? 'its own Due Date' : followBilling ? `its Billing Date (${monthLabel(monthKey(r.billing_date) || bk)})` : bk ? `billed ${monthLabel(bk)} + ${terms} month${terms === 1 ? '' : 's'}` : 'billing date',
       });
     };
     // unpaid balance whose DUE DATE falls in the selected month (not the covered period)
@@ -980,8 +994,7 @@ const actions = {
       }
       if (open) {
         // same rule as Reports by Month: its own Due Date, else its billing month + the payment terms (Settings)
-        const bk = billingMonthKey(r);
-        const dk = r.due_date ? monthKey(r.due_date) : (bk ? addMonthsKey(bk, terms) : null);
+        const dk = dueMonthKeyOf(r, terms, followBilling);
         const dueYm = dk ? { y: toInt(dk.slice(0, 4)), m: toInt(dk.slice(5, 7)) } : null;
         if (inPeriod(dueYm)) {
           dueIn.total += bal; dueIn.count++;
@@ -2830,13 +2843,13 @@ const actions = {
     const [bw, bp] = branchWhere(auth, 'c');
     // receivables, split with the same due rule as Reports by Month: its own Due Date, else its billing month + the payment terms
     const terms = await paymentTermsMonths();
+    const followBilling = await followBillingDate();
     const rows = await all(`SELECT l.balance, l.billing_date, l.period_from, l.period_date, l.due_date FROM ledger_entries l JOIN companies c ON c.id = l.company_id WHERE l.balance > 0.009 ${bw}`, bp);
     const nowKey = currentMonthKey();
     const rec = { due: 0, due_count: 0, not_yet: 0, not_yet_count: 0, unplaced: 0, unplaced_count: 0 };
     for (const r of rows) {
       const bal = toFloat(r.balance);
-      const pk = billingMonthKey(r);
-      const dueKey = r.due_date ? monthKey(r.due_date) : (pk ? addMonthsKey(pk, terms) : null);
+      const dueKey = dueMonthKeyOf(r, terms, followBilling);
       if (!dueKey) { rec.unplaced += bal; rec.unplaced_count++; rec.not_yet += bal; rec.not_yet_count++; continue; }
       if (dueKey <= nowKey) { rec.due += bal; rec.due_count++; } else { rec.not_yet += bal; rec.not_yet_count++; }
     }
