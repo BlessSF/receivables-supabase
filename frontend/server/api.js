@@ -2123,7 +2123,7 @@ const actions = {
     const [rangeFrom, rangeTo] = agingRangeFromRequest(query);
     const [bw, bp] = branchWhere(auth, 'c');
     const rows = await all(
-      `SELECT l.*, c.name as company_name, c.status as company_status
+      `SELECT l.*, c.name as company_name, c.status as company_status, c.account_type as company_type
        FROM ledger_entries l JOIN companies c ON c.id = l.company_id
        WHERE l.balance > 0.009 ${bw}
        ORDER BY UPPER(c.name) COLLATE "C" ASC, UPPER(l.billing_date) COLLATE "C" ASC NULLS FIRST, l.id ASC`, bp);
@@ -2132,20 +2132,24 @@ const actions = {
     const labels = ['Not Yet Due', '0-30 days', '31-60 days', '61-90 days', 'Over 90 days', 'N/A'];
     const buckets = Object.fromEntries(labels.map((l) => [l, { count: 0, total: 0 }]));
     const byCompany = new Map();
+    const entries = [];
 
     for (const r of rows) {
-      const days = daysOverdue(dueOf(r, due));
+      const dueDate = dueOf(r, due);
+      const days = daysOverdue(dueDate);
       if (!agingInRange(days, rangeFrom, rangeTo)) continue;
       const bucket = agingBucket(days);
       const bal = toFloat(r.balance);
       buckets[bucket].count++;
       buckets[bucket].total += bal;
       if (!byCompany.has(r.company_name)) {
-        byCompany.set(r.company_name, { ...Object.fromEntries(labels.map((l) => [l, 0])), total: 0 });
+        byCompany.set(r.company_name, { ...Object.fromEntries(labels.map((l) => [l, 0])), total: 0, company_id: toInt(r.company_id), account_type: r.company_type || '', max_days: null });
       }
       const c = byCompany.get(r.company_name);
       c[bucket] += bal;
       c.total += bal;
+      if (days !== null && days > 0 && (c.max_days === null || days > c.max_days)) c.max_days = days;
+      entries.push({ id: toInt(r.id), company_id: toInt(r.company_id), company: r.company_name, soa_number: r.soa_number, billing_date: r.billing_date, due: dueDate, days, bucket, balance: bal });
     }
     const byCompanyList = [...byCompany.entries()]
       .map(([company, b]) => ({ company, ...b }))
@@ -2154,9 +2158,11 @@ const actions = {
     return { ok: true, data: {
       grace_days: await agingGraceDays(),
       payment_terms: await paymentTermsMonths(),
+      follow_billing: await followBillingDate(),
       range: { from: rangeFrom, to: rangeTo },
       buckets,
       by_company: byCompanyList,
+      entries,
     } };
   },
 
